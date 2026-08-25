@@ -13,9 +13,11 @@ RUN npm run build
 # ---------- Etapa 2: imagen final con Chrome ----------
 FROM ghcr.io/puppeteer/puppeteer:25.7.0
 USER root
-RUN ln -sf /home/pptruser/.cache/puppeteer/chrome/*/chrome-linux64/chrome /usr/bin/google-chrome
 ENV NODE_ENV=production
 ENV PUPPETEER_SKIP_DOWNLOAD=true
+RUN CHROME_PATH=$(find /root/.cache/puppeteer -name chrome -type f 2>/dev/null | head -1) && \
+    ln -sf "$CHROME_PATH" /usr/bin/google-chrome && \
+    echo "CHROME found at: $CHROME_PATH"
 WORKDIR /app
 
 COPY --from=builder /app/package.json ./
