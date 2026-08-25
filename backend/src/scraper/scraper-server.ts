@@ -4,7 +4,7 @@ dotenv.config();
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
-import { extraerCatalogoNice, ProgresoScrape } from '../src/scraper/nice.scraper';
+import { extraerCatalogoNice, ProgresoScrape } from './nice.scraper';
 
 const app = express();
 const PORT = 4200;

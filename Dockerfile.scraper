@@ -21,10 +21,9 @@ WORKDIR /app
 COPY --from=builder /app/package.json ./
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/scripts/scraper-server.ts ./scripts/scraper-server.ts
 
 ENV SCRAPE_ESTADO_FILE=/app/data/scrape-estado.json
 RUN mkdir -p /app/data
 
 EXPOSE 4200
-CMD ["npx", "tsx", "scripts/scraper-server.ts"]
+CMD ["node", "dist/src/scraper/scraper-server.js"]
