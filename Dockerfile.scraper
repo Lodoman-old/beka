@@ -6,9 +6,9 @@ ENV NODE_OPTIONS=--max-old-space-size=1536
 COPY backend/package.scraper.json ./package.json
 COPY backend/package.scraper.lock ./package-lock.json
 RUN npm ci --no-audit --no-fund --no-progress
-COPY backend/tsconfig.json ./
+COPY backend/tsconfig.scraper.json ./tsconfig.json
 COPY backend/src ./src
-RUN npm run build
+RUN npx tsc -p tsconfig.json
 
 # ---------- Etapa 2: imagen final con Chrome ----------
 FROM ghcr.io/puppeteer/puppeteer:25.7.0

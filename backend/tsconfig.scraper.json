@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/scraper/**/*",
+    "src/services/catalogo.service.ts",
+    "src/services/sistema.service.ts",
+    "src/db/pool.ts",
+    "src/config/env.ts",
+    "src/utils/http.ts",
+    "src/types/**/*"
+  ],
+  "exclude": ["node_modules", "dist"]
+}
