@@ -3,11 +3,11 @@ FROM node:20-bookworm-slim AS builder
 WORKDIR /app
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 ENV NODE_OPTIONS=--max-old-space-size=1536
-COPY backend/package.json backend/package-lock.json ./
+COPY backend/package.scraper.json ./package.json
+COPY backend/package.scraper.lock ./package-lock.json
 RUN npm ci --no-audit --no-fund --no-progress
 COPY backend/tsconfig.json ./
 COPY backend/src ./src
-COPY backend/scripts ./scripts
 RUN npm run build
 
 # ---------- Etapa 2: imagen final con Chrome ----------
