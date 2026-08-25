@@ -19,12 +19,12 @@ COPY backend/src ./src
 COPY backend/scripts ./scripts
 RUN npm run build
 
-# ---------- Etapa 3: imagen final con Chrome para WhatsApp ----------
-FROM ghcr.io/puppeteer/puppeteer:25.7.0
-USER root
-RUN ln -sf /home/pptruser/.cache/puppeteer/chrome/*/chrome-linux64/chrome /usr/bin/google-chrome
+# ---------- Etapa 3: imagen final ligera (sin Chrome) ----------
+FROM node:20-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
-ENV PUPPETEER_SKIP_DOWNLOAD=true
 WORKDIR /app
 
 COPY --from=backend /app/backend/package.json ./
@@ -35,7 +35,7 @@ COPY --from=frontend /app/frontend/dist ./frontend-dist
 ENV PORT=4100
 ENV FRONTEND_DIST=/app/frontend-dist
 ENV WHATSAPP_SESION_DIR=/app/data/whatsapp
-ENV CHROME_EXECUTABLE=/usr/bin/google-chrome
+ENV SCRAPPER_URL=http://scraper:4200
 
 EXPOSE 4100
 

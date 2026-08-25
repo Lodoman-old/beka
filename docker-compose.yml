@@ -28,9 +28,9 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       PORT: 4000
-      CHROME_EXECUTABLE: /usr/bin/chromium
       WHATSAPP_SESION_DIR: /app/data/whatsapp
       FRONTEND_DIST: /app/public
+      SCRAPPER_URL: http://scraper:4200
       TZ: ${TZ}
     ports:
       - "${PORT}:4000"
@@ -40,6 +40,23 @@ services:
       db:
         condition: service_healthy
 
+  scraper:
+    build:
+      context: .
+      dockerfile: Dockerfile.scraper
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      SCRAPE_ESTADO_FILE: /app/data/scrape-estado.json
+      TZ: ${TZ}
+    volumes:
+      - scrape_data:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:
   wa_session:
+  scrape_data:

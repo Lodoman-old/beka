@@ -1,0 +1,30 @@
+# ---------- Etapa 1: compilar backend ----------
+FROM node:20-bookworm-slim AS builder
+WORKDIR /app
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+ENV NODE_OPTIONS=--max-old-space-size=1536
+COPY backend/package.json backend/package-lock.json ./
+RUN npm ci --no-audit --no-fund --no-progress
+COPY backend/tsconfig.json ./
+COPY backend/src ./src
+COPY backend/scripts ./scripts
+RUN npm run build
+
+# ---------- Etapa 2: imagen final con Chrome ----------
+FROM ghcr.io/puppeteer/puppeteer:25.7.0
+USER root
+RUN ln -sf /home/pptruser/.cache/puppeteer/chrome/*/chrome-linux64/chrome /usr/bin/google-chrome
+ENV NODE_ENV=production
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+WORKDIR /app
+
+COPY --from=builder /app/package.json ./
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/scripts/scraper-server.ts ./scripts/scraper-server.ts
+
+ENV SCRAPE_ESTADO_FILE=/app/data/scrape-estado.json
+RUN mkdir -p /app/data
+
+EXPOSE 4200
+CMD ["npx", "tsx", "scripts/scraper-server.ts"]

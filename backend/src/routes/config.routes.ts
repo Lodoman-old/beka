@@ -1,5 +1,4 @@
 import { Router, Request, Response } from 'express';
-import { spawn } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import * as sistema from '../services/sistema.service';
@@ -7,6 +6,8 @@ import { subirLogo } from '../services/imagenes.service';
 import { estadoWhatsApp, reiniciarWhatsApp } from '../services/whatsapp.service';
 import { envolver, stringObligatorio } from '../utils/http';
 import { env } from '../config/env';
+
+const SCRAPPER_URL = process.env.SCRAPPER_URL || 'http://localhost:4200';
 
 const router = Router();
 
@@ -105,54 +106,31 @@ router.post(
 router.get(
   '/scrape-estado',
   envolver(async (_req, res) => {
-    const rutaEstado = path.join(sistema.DIR_DATOS, 'scrape-estado.json');
-    if (!fs.existsSync(rutaEstado)) {
+    try {
+      const resp = await fetch(`${SCRAPPER_URL}/scrape-estado`);
+      const datos = await resp.json();
+      res.json(datos);
+    } catch {
       res.json({ estado: 'nunca' });
-      return;
     }
-    res.json(JSON.parse(fs.readFileSync(rutaEstado, 'utf8')));
   })
 );
 
 router.post(
   '/scrape',
   envolver(async (_req, res) => {
-    const script = path.join(__dirname, '..', '..', 'scripts', 'sync-catalogo.js');
-    if (!fs.existsSync(script)) {
-      throw new Error('El script de sincronizacion no esta compilado; ejecuta npm run build');
+    let resp;
+    try {
+      resp = await fetch(`${SCRAPPER_URL}/scrape`, { method: 'POST' });
+    } catch {
+      throw new Error('No se pudo conectar con el servicio de scraping; esta offline?');
     }
-    const rutaEstado = path.join(sistema.DIR_DATOS, 'scrape-estado.json');
-    if (fs.existsSync(rutaEstado)) {
-      try {
-        const actual = JSON.parse(fs.readFileSync(rutaEstado, 'utf8'));
-        if (actual.estado === 'ejecutando' || actual.estado === 'iniciando') {
-          res.status(409).json({ error: 'Ya hay una sincronizacion del catalogo en curso' });
-          return;
-        }
-      } catch {
-        // archivo corrupto; se sobrescribe
-      }
+    const datos = await resp.json();
+    if (!resp.ok) {
+      res.status(resp.status).json(datos);
+      return;
     }
-    fs.writeFileSync(
-      rutaEstado,
-      JSON.stringify({ estado: 'iniciando', actualizado: new Date().toISOString() })
-    );
-    const hijo = spawn(process.execPath, [script], {
-      stdio: 'inherit',
-      env: { ...process.env, SCRAPE_ESTADO_FILE: rutaEstado },
-    });
-    hijo.on('error', (e) => {
-      console.error('[scrape] no se pudo lanzar el proceso:', e.message);
-      fs.writeFileSync(
-        rutaEstado,
-        JSON.stringify({
-          estado: 'error',
-          mensaje: 'No se pudo lanzar el proceso: ' + e.message,
-          actualizado: new Date().toISOString(),
-        })
-      );
-    });
-    res.json({ ok: true, mensaje: 'Sincronizacion del catalogo iniciada en segundo plano' });
+    res.json(datos);
   })
 );
 
