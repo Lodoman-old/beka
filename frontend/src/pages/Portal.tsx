@@ -1,7 +1,9 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Bus, LogOut, Tag, Wallet } from 'lucide-react';
+import { Bus, LogOut, Tag, Wallet, ShoppingBag, ClipboardList, UserCircle } from 'lucide-react';
 import { obtenerBaseUrl } from '../api/client';
 import Logo from '../components/Logo';
+import PortalCatalogo, { type CarritoItem } from './PortalCatalogo';
+import PortalPedidos from './PortalPedidos';
 
 const TOKEN_CLIENTE = 'beka_token_cliente';
 
@@ -33,6 +35,8 @@ export default function Portal() {
   const [datos, setDatos] = useState<MiCuenta | null>(null);
   const [sesion, setSesion] = useState<{ nombre: string } | null>(null);
   const [candidatos, setCandidatos] = useState<{ id: number; nombre: string }[] | null>(null);
+  const [vista, setVista] = useState<'cuenta' | 'catalogo' | 'pedidos'>('cuenta');
+  const [carrito, setCarrito] = useState<CarritoItem[]>([]);
 
   const base = obtenerBaseUrl();
 
@@ -123,13 +127,13 @@ export default function Portal() {
 
   if (sesion && datos) {
     return (
-      <div className="min-h-screen bg-slate-100 pb-8">
+      <div className="min-h-screen bg-slate-100 pb-20">
         <div className="bg-gradient-to-r from-[#0d2b58] via-[#0a2140] to-[#06152a] text-white px-4 py-6">
           <div className="max-w-2xl mx-auto flex items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <Logo alto="h-20" />
               <div>
-                <p className="font-black text-white text-lg leading-tight">Accesorios y Joyería</p>
+                <p className="font-black text-white text-lg leading-tight">Accesorios y Joyeria</p>
                 <p className="text-xs text-sky-200">Portal de clientes</p>
               </div>
             </div>
@@ -141,76 +145,110 @@ export default function Portal() {
             </button>
           </div>
         </div>
-        <div className="max-w-2xl mx-auto px-4 pt-6">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h1 className="text-2xl font-black text-slate-900">¡Hola, {datos.cliente.nombre}!</h1>
-              <p className="text-sm text-slate-500">Estas son tus cuentas pendientes</p>
-            </div>
-          </div>
 
-          <div className="bg-slate-900 text-white rounded-2xl p-5 mb-6 flex items-center justify-between">
-            <div>
-              <p className="text-sm text-slate-300">Total que te falta por pagar</p>
-              <p className="text-3xl font-black mt-1">{moneda(datos.total_adeudado)}</p>
-            </div>
-            <Wallet size={40} className="text-marca-400" />
-          </div>
+        {vista === 'cuenta' && (
+          <div className="max-w-2xl mx-auto px-4 pt-6">
+            <h1 className="text-2xl font-black text-slate-900 mb-1">Hola, {datos.cliente.nombre}</h1>
+            <p className="text-sm text-slate-500 mb-4">Estas son tus cuentas pendientes</p>
 
-          <div className="space-y-4">
-            {datos.cuentas.length === 0 && (
-              <div className="bg-white rounded-2xl p-8 text-center text-slate-500">
-                🎉 ¡No tienes cuentas pendientes!
+            <div className="bg-slate-900 text-white rounded-2xl p-5 mb-6 flex items-center justify-between">
+              <div>
+                <p className="text-sm text-slate-300">Total que te falta por pagar</p>
+                <p className="text-3xl font-black mt-1">{moneda(datos.total_adeudado)}</p>
               </div>
-            )}
-            {datos.cuentas.map((c) => (
-              <div key={`${c.tipo}-${c.id}`} className="bg-white rounded-2xl shadow-sm p-5">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-2">
-                    {c.tipo === 'venta' ? (
-                      <Tag size={18} className="text-marca-600" />
-                    ) : (
-                      <Bus size={18} className="text-marca-600" />
-                    )}
-                    <div>
-                      <p className="font-semibold text-slate-900">
-                        {c.tipo === 'venta' ? `Venta #${c.id}` : `Viaje #${c.id}`}
-                      </p>
-                      <p className="text-xs text-slate-400">
-                        Fecha: {new Date(c.fecha).toLocaleDateString('es-MX')}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-xs text-slate-400">Saldo pendiente</p>
-                    <p className="font-black text-red-600">{moneda(c.saldo_pendiente)}</p>
-                  </div>
+              <Wallet size={40} className="text-marca-400" />
+            </div>
+
+            <div className="space-y-4">
+              {datos.cuentas.length === 0 && (
+                <div className="bg-white rounded-2xl p-8 text-center text-slate-500">
+                  No tienes cuentas pendientes
                 </div>
-                {c.abonos.length > 0 && (
-                  <div className="mt-4 border-t border-slate-100 pt-3">
-                    <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">
-                      Tus abonos
-                    </p>
-                    <div className="space-y-1">
-                      {c.abonos.map((a) => (
-                        <div key={a.id} className="flex items-center justify-between text-sm">
-                          <span className="text-slate-600">
-                            {new Date(a.fecha).toLocaleDateString('es-MX')} · {a.metodo}
-                          </span>
-                          <span className="font-semibold text-emerald-600">{moneda(a.monto)}</span>
-                        </div>
-                      ))}
+              )}
+              {datos.cuentas.map((c) => (
+                <div key={`${c.tipo}-${c.id}`} className="bg-white rounded-2xl shadow-sm p-5">
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-center gap-2">
+                      {c.tipo === 'venta' ? (
+                        <Tag size={18} className="text-marca-600" />
+                      ) : (
+                        <Bus size={18} className="text-marca-600" />
+                      )}
+                      <div>
+                        <p className="font-semibold text-slate-900">
+                          {c.tipo === 'venta' ? `Venta #${c.id}` : `Viaje #${c.id}`}
+                        </p>
+                        <p className="text-xs text-slate-400">
+                          Fecha: {new Date(c.fecha).toLocaleDateString('es-MX')}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs text-slate-400">Saldo pendiente</p>
+                      <p className="font-black text-red-600">{moneda(c.saldo_pendiente)}</p>
                     </div>
                   </div>
-                )}
-              </div>
+                  {c.abonos.length > 0 && (
+                    <div className="mt-4 border-t border-slate-100 pt-3">
+                      <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">
+                        Tus abonos
+                      </p>
+                      <div className="space-y-1">
+                        {c.abonos.map((a) => (
+                          <div key={a.id} className="flex items-center justify-between text-sm">
+                            <span className="text-slate-600">
+                              {new Date(a.fecha).toLocaleDateString('es-MX')} · {a.metodo}
+                            </span>
+                            <span className="font-semibold text-emerald-600">{moneda(a.monto)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {vista === 'catalogo' && (
+          <div className="max-w-2xl mx-auto px-4 pt-4">
+            <h1 className="text-lg font-black text-slate-900 mb-3">Catalogo de productos</h1>
+            <PortalCatalogo carrito={carrito} setCarrito={setCarrito} />
+          </div>
+        )}
+
+        {vista === 'pedidos' && (
+          <div className="max-w-2xl mx-auto px-4 pt-4">
+            <h1 className="text-lg font-black text-slate-900 mb-3">Mis pedidos</h1>
+            <PortalPedidos />
+          </div>
+        )}
+
+        <nav className="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-50">
+          <div className="max-w-2xl mx-auto flex">
+            {([
+              { key: 'cuenta' as const, icon: UserCircle, label: 'Mi cuenta' },
+              { key: 'catalogo' as const, icon: ShoppingBag, label: 'Catalogo' },
+              { key: 'pedidos' as const, icon: ClipboardList, label: 'Mis pedidos' },
+            ]).map((tab) => (
+              <button
+                key={tab.key}
+                onClick={() => setVista(tab.key)}
+                className={`flex-1 flex flex-col items-center py-2.5 text-[10px] font-semibold transition ${
+                  vista === tab.key ? 'text-marca-600' : 'text-slate-400'
+                }`}
+              >
+                <tab.icon size={20} />
+                <span className="mt-0.5">{tab.label}</span>
+              </button>
             ))}
           </div>
+        </nav>
 
-          <p className="text-center text-[11px] text-slate-400 mt-8">
-            {datos.cliente.telefono ? `Contacto: ${datos.cliente.telefono} · ` : ''}Sistema BEKA
-          </p>
-        </div>
+        <p className="text-center text-[11px] text-slate-400 mt-6">
+          {datos.cliente.telefono ? `Contacto: ${datos.cliente.telefono} · ` : ''}Sistema BEKA
+        </p>
       </div>
     );
   }

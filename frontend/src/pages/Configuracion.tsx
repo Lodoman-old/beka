@@ -73,6 +73,7 @@ export default function Configuracion() {
   const [usuarioNice, setUsuarioNice] = useState('');
   const [passNice, setPassNice] = useState('');
   const [urlPortal, setUrlPortal] = useState('');
+  const [telAdmin, setTelAdmin] = useState('');
   const [passActual, setPassActual] = useState('');
   const [passNueva, setPassNueva] = useState('');
   const [claveCambiada, setClaveCambiada] = useState(false);
@@ -136,6 +137,7 @@ export default function Configuracion() {
   const usuarioNiceActual = valorDe('NICE_USER');
   const passNiceActual = valorDe('NICE_PASS');
   const urlPortalActual = valorDe('PORTAL_URL');
+  const telAdminActual = valorDe('TELEFONO_ADMIN');
   const ultimaSync = valorDe('ULTIMA_SINCRONIZACION_NICE');
 
   const estado = whatsapp.datos?.estado ?? 'INICIANDO';
@@ -219,6 +221,15 @@ export default function Configuracion() {
       await api.put('/config', { clave: 'PORTAL_URL', valor: urlPortal.trim().replace(/\/+$/, '') });
       await config.recargar();
       setUrlPortal('');
+    });
+  };
+
+  const guardarTelAdmin = (e: FormEvent) => {
+    e.preventDefault();
+    void accion.ejecutar(async () => {
+      await api.put('/config', { clave: 'TELEFONO_ADMIN', valor: telAdmin.trim().replace(/\D/g, '') });
+      await config.recargar();
+      setTelAdmin('');
     });
   };
 
@@ -462,6 +473,33 @@ export default function Configuracion() {
           />
           <button type="submit" className={botonSecundario}>
             Guardar URL
+          </button>
+        </form>
+      </Card>
+
+      <Card className="p-5 mb-4">
+        <h2 className="font-semibold text-slate-800 mb-1 flex items-center gap-2">
+          <MessageCircle size={18} className="text-marca-600" /> Teléfono del admin (notificaciones)
+        </h2>
+        <p className="text-sm text-slate-500 mb-3">
+          {telAdminActual ? (
+            <>
+              Actual: <span className="font-bold text-slate-700">{telAdminActual}</span>
+            </>
+          ) : (
+            'Sin configurar. Se notificará por WhatsApp cuando un cliente haga un pedido desde el portal.'
+          )}
+        </p>
+        <form onSubmit={guardarTelAdmin} className="flex gap-2">
+          <input
+            className={inputClase + ' flex-1'}
+            inputMode="tel"
+            placeholder="Ej. 4121234567"
+            value={telAdmin}
+            onChange={(e) => setTelAdmin(e.target.value)}
+          />
+          <button type="submit" className={botonSecundario}>
+            Guardar
           </button>
         </form>
       </Card>

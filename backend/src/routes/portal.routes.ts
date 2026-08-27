@@ -1,7 +1,10 @@
 ﻿import { Router } from 'express';
 import { pool } from '../db/pool';
-import { AppError, envolver } from '../utils/http';
+import { AppError, envolver, paginacion } from '../utils/http';
 import { firmarToken, necesitaAuth, necesitaRol, ROL_CLIENTE, verificarPassword } from '../services/auth.service';
+import { buscarProductos } from '../services/catalogo.service';
+import { crearPedido } from '../services/pedidos.service';
+import { notificarAdminPedido } from '../services/whatsapp.service';
 
 const router = Router();
 
@@ -122,6 +125,106 @@ router.get(
     const totalAdeudado = cualquiera.reduce((s, c) => s + Number(c.saldo_pendiente), 0);
 
     res.json({ cliente, cuentas: pendientes.rows, total_adeudado: Math.round(totalAdeudado * 100) / 100 });
+  })
+);
+
+router.get(
+  '/catalogo',
+  necesitaAuth,
+  necesitaRol(ROL_CLIENTE),
+  envolver(async (req, res) => {
+    const { limite, offset } = paginacion(req.query);
+    const resultado = await buscarProductos({
+      busqueda: typeof req.query.busqueda === 'string' ? req.query.busqueda : undefined,
+      incluirInactivos: false,
+      limite,
+      offset,
+    });
+    res.json(resultado);
+  })
+);
+
+router.post(
+  '/pedidos',
+  necesitaAuth,
+  necesitaRol(ROL_CLIENTE),
+  envolver(async (req, res) => {
+    const claim = (res.locals as { claim: { id: number } }).claim;
+    const items = req.body?.items as { producto_id?: number; cantidad?: number }[] | undefined;
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new AppError(400, 'El pedido necesita al menos un articulo');
+    }
+    const normalizados = items.map((item) => ({
+      producto_id: Number(item.producto_id),
+      cantidad: Number(item.cantidad),
+    }));
+    const notas = typeof req.body?.notas === 'string' ? req.body.notas.trim() || null : null;
+    const pedido = await crearPedido(claim.id, normalizados, notas, 'PORTAL') as {
+      id: number; cliente_nombre: string; total?: number;
+      detalles?: { producto_nombre: string; cantidad: number; precio_unitario: number }[];
+    };
+
+    let total = 0;
+    const { rows: detalles } = await pool.query(
+      `SELECT d.cantidad, d.precio_unitario, p.nombre AS producto_nombre
+         FROM pedido_detalles d JOIN catalogo_productos p ON p.id = d.producto_id
+        WHERE d.pedido_id = $1`,
+      [pedido.id],
+    );
+    const itemsNotif = (detalles as { producto_nombre: string; cantidad: number; precio_unitario: number }[]).map((d) => {
+      total += Number(d.precio_unitario) * d.cantidad;
+      return d;
+    });
+
+    void notificarAdminPedido(pedido.id, pedido.cliente_nombre, itemsNotif, total);
+    res.status(201).json(pedido);
+  })
+);
+
+router.get(
+  '/mis-pedidos',
+  necesitaAuth,
+  necesitaRol(ROL_CLIENTE),
+  envolver(async (req, res) => {
+    const claim = (res.locals as { claim: { id: number } }).claim;
+    const { limite, offset } = paginacion(req.query);
+
+    const [{ rows: totalRows }, { rows: pedidos }] = await Promise.all([
+      pool.query('SELECT count(*)::int AS total FROM pedidos WHERE cliente_id = $1', [claim.id]),
+      pool.query(
+        `SELECT p.id, p.estado, p.notas, p.fecha,
+                (SELECT COALESCE(SUM(d.cantidad * d.precio_unitario), 0)
+                   FROM pedido_detalles d WHERE d.pedido_id = p.id) AS total_pedido,
+                (SELECT count(*)::int FROM pedido_detalles d WHERE d.pedido_id = p.id) AS articulos_count
+           FROM pedidos p
+          WHERE p.cliente_id = $1
+          ORDER BY p.fecha DESC
+          LIMIT $2 OFFSET $3`,
+        [claim.id, limite, offset],
+      ),
+    ]);
+
+    const ids = pedidos.map((p: { id: number }) => p.id);
+    let detallesMap: Record<number, { producto_nombre: string; cantidad: number; precio_unitario: number; imagen: string | null }[]> = {};
+    if (ids.length) {
+      const { rows: detalles } = await pool.query(
+        `SELECT d.pedido_id, d.cantidad, d.precio_unitario, p.nombre AS producto_nombre, p.imagen
+           FROM pedido_detalles d JOIN catalogo_productos p ON p.id = d.producto_id
+          WHERE d.pedido_id = ANY($1)`,
+        [ids],
+      );
+      for (const d of detalles as { pedido_id: number; producto_nombre: string; cantidad: number; precio_unitario: number; imagen: string | null }[]) {
+        if (!detallesMap[d.pedido_id]) detallesMap[d.pedido_id] = [];
+        detallesMap[d.pedido_id].push(d);
+      }
+    }
+
+    const resultado = pedidos.map((p: Record<string, unknown>) => ({
+      ...p,
+      detalles: detallesMap[p.id as number] ?? [],
+    }));
+
+    res.json({ total: totalRows[0]?.total ?? 0, filas: resultado });
   })
 );
 

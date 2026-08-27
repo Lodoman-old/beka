@@ -124,7 +124,16 @@ export async function asegurarConfiguracionBase(): Promise<void> {
   if (portalUrl === null) {
     await guardarValor('PORTAL_URL', '');
   }
+  const telAdmin = await obtenerValor('TELEFONO_ADMIN');
+  if (telAdmin === null) {
+    await guardarValor('TELEFONO_ADMIN', '');
+  }
   console.log('[config] variables del sistema listas');
+}
+
+export async function telefonoAdmin(): Promise<string | null> {
+  const valor = await obtenerValor('TELEFONO_ADMIN');
+  return valor && valor.trim() ? valor.trim() : null;
 }
 
 export function calcularPrecioPublico(precioCosto: number, margen: number): number {

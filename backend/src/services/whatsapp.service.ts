@@ -14,7 +14,7 @@ import { env } from '../config/env';
 import { EntidadAbono, FilaAbono, FilaVenta } from '../types';
 import { abonosPendientesDeNotificar, marcarNotificacion } from './abonos.service';
 import { asegurarCredencialesPortal } from './clientes.service';
-import { nombreNegocio, DIR_DATOS, obtenerValor } from './sistema.service';
+import { nombreNegocio, DIR_DATOS, obtenerValor, telefonoAdmin } from './sistema.service';
 import { pdfAbono, pdfVenta } from './comprobantes.service';
 
 let cliente: WASocket | null = null;
@@ -406,6 +406,37 @@ export async function notificarVenta(venta: FilaVenta): Promise<void> {
     console.log(`[whatsapp] recibo de venta #${venta.id} enviado a ${telefono}`);
   } catch (e) {
     console.error(`[whatsapp] fallo al enviar recibo de venta #${venta.id}:`, (e as Error).message);
+  }
+}
+
+export async function notificarAdminPedido(
+  pedidoId: number,
+  clienteNombre: string,
+  items: { producto_nombre: string; cantidad: number; precio_unitario: number }[],
+  total: number,
+): Promise<void> {
+  const tel = await telefonoAdmin();
+  if (!tel || !sesionWhatsAppActiva()) return;
+  try {
+    const negocio = await nombreNegocio();
+    const lista = items
+      .map((i) => `• ${i.producto_nombre} × ${i.cantidad} — ${moneda(i.precio_unitario * i.cantidad)}`)
+      .join('\n');
+    const texto = [
+      `🛒 *Nuevo pedido desde el portal*`,
+      '',
+      `*${negocio}*`,
+      `Cliente: *${clienteNombre}*`,
+      `Pedido #${pedidoId}`,
+      '',
+      lista,
+      '',
+      `Total: *${moneda(total)}*`,
+    ].join('\n');
+    await enviarMensajeA(tel, texto);
+    console.log(`[whatsapp] notificación de pedido #${pedidoId} enviada al admin`);
+  } catch (e) {
+    console.error(`[whatsapp] fallo al notificar pedido #${pedidoId} al admin:`, (e as Error).message);
   }
 }
 
