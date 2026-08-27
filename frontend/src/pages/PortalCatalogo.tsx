@@ -45,7 +45,6 @@ export default function PortalCatalogo({ carrito, setCarrito }: Props) {
   const [cargandoMas, setCargandoMas] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const offsetRef = useRef(0);
-  const sentinelRef = useRef<HTMLDivElement>(null);
   const hayMas = productos.length < total;
 
   const [carritoAbierto, setCarritoAbierto] = useState(false);
@@ -85,17 +84,14 @@ export default function PortalCatalogo({ carrito, setCarrito }: Props) {
   }, [cargar]);
 
   useEffect(() => {
-    if (!sentinelRef.current || !hayMas) return;
-    const obs = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting && !cargando && !cargandoMas && hayMas) {
-          void cargar(false);
-        }
-      },
-      { rootMargin: '400px' },
-    );
-    obs.observe(sentinelRef.current);
-    return () => obs.disconnect();
+    const onScroll = () => {
+      if (cargando || cargandoMas || !hayMas) return;
+      const scrolled = window.innerHeight + window.scrollY;
+      const total = document.documentElement.scrollHeight;
+      if (scrolled >= total - 500) void cargar(false);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, [cargar, cargando, cargandoMas, hayMas]);
 
   function agregarAlCarrito(producto: Producto) {
@@ -238,7 +234,6 @@ export default function PortalCatalogo({ carrito, setCarrito }: Props) {
               );
             })}
           </div>
-          <div ref={sentinelRef} className="h-1" />
           {cargandoMas && <div className="py-4 text-center text-slate-400 text-xs">Cargando mas...</div>}
           {!hayMas && productos.length > 0 && (
             <p className="text-center text-[11px] text-slate-400 py-3">

@@ -88,17 +88,14 @@ export default function Catalogo() {
   }, [cargar]);
 
   useEffect(() => {
-    if (!sentinelRef.current || !hayMas) return;
-    const obs = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting && !cargando && !cargandoMas && hayMas) {
-          void cargar(false);
-        }
-      },
-      { rootMargin: '400px' },
-    );
-    obs.observe(sentinelRef.current);
-    return () => obs.disconnect();
+    const onScroll = () => {
+      if (cargando || cargandoMas || !hayMas) return;
+      const scrolled = window.innerHeight + window.scrollY;
+      const total = document.documentElement.scrollHeight;
+      if (scrolled >= total - 500) void cargar(false);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, [cargar, cargando, cargandoMas, hayMas]);
 
   const recargar = useCallback(() => void cargar(true), [cargar]);
