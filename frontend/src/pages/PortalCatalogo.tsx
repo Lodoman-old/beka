@@ -120,6 +120,11 @@ export default function PortalCatalogo({ carrito, setCarrito }: Props) {
     setCarrito((prev) => prev.filter((i) => i.producto.id !== productoId));
   }
 
+  function limpiarCarrito() {
+    setCarrito([]);
+    setCarritoAbierto(false);
+  }
+
   const totalCarrito = carrito.reduce((s, i) => s + i.producto.precio_publico * i.cantidad, 0);
   const totalItems = carrito.reduce((s, i) => s + i.cantidad, 0);
 
@@ -146,27 +151,25 @@ export default function PortalCatalogo({ carrito, setCarrito }: Props) {
 
   return (
     <div>
-      <div className="flex gap-2 mb-4">
+      <div className="sticky top-0 z-[45] flex gap-2 mb-4 bg-slate-100 py-2 -mx-1 px-1">
         <div className="relative flex-1">
           <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
-            className="w-full pl-10 pr-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-marca-500"
+            className="w-full pl-10 pr-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-marca-500 bg-white"
             placeholder="Buscar producto..."
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
           />
         </div>
-        {totalItems > 0 && (
-          <button
-            onClick={() => setCarritoAbierto(true)}
-            className="relative shrink-0 w-11 h-11 bg-marca-600 hover:bg-marca-700 text-white rounded-xl flex items-center justify-center shadow-md"
-          >
-            <ShoppingCart size={20} />
-            <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
-              {totalItems}
-            </span>
-          </button>
-        )}
+        <button
+          onClick={() => setCarritoAbierto(true)}
+          className="relative shrink-0 w-11 h-11 bg-marca-600 hover:bg-marca-700 text-white rounded-xl flex items-center justify-center shadow-md"
+        >
+          <ShoppingCart size={20} />
+          <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
+            {totalItems}
+          </span>
+        </button>
       </div>
 
       {exito && (
@@ -272,9 +275,20 @@ export default function PortalCatalogo({ carrito, setCarrito }: Props) {
           <div className="bg-white rounded-2xl w-full max-w-lg max-h-[80vh] flex flex-col shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
               <h3 className="font-bold text-slate-900">Mi pedido ({totalItems} items)</h3>
-              <button onClick={() => setCarritoAbierto(false)} className="p-1 text-slate-400 hover:text-slate-600">
-                <X size={20} />
-              </button>
+              <div className="flex items-center gap-2">
+                {totalItems > 0 && (
+                  <button
+                    type="button"
+                    onClick={limpiarCarrito}
+                    className="flex items-center gap-1 text-[11px] font-semibold text-red-500 hover:text-red-600 px-2 py-1 rounded-lg hover:bg-red-50 transition"
+                  >
+                    <Trash2 size={14} /> Limpiar
+                  </button>
+                )}
+                <button onClick={() => setCarritoAbierto(false)} className="p-1 text-slate-400 hover:text-slate-600">
+                  <X size={20} />
+                </button>
+              </div>
             </div>
             <div className="flex-1 overflow-y-auto px-5 py-3 space-y-3">
               {carrito.length === 0 ? (

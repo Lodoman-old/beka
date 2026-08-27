@@ -27,6 +27,20 @@ function moneda(cantidad: number): string {
   return `$${cantidad.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+const CLAVE_CARRITO = 'beka_carrito_cliente';
+
+function leerCarrito(clienteId: number): CarritoItem[] {
+  try {
+    const guardado = localStorage.getItem(`${CLAVE_CARRITO}_${clienteId}`);
+    if (!guardado) return [];
+    const parsed = JSON.parse(guardado) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed as CarritoItem[];
+  } catch {
+    return [];
+  }
+}
+
 export default function Portal() {
   const [usuario, setUsuario] = useState('');
   const [password, setPassword] = useState('');
@@ -37,6 +51,21 @@ export default function Portal() {
   const [candidatos, setCandidatos] = useState<{ id: number; nombre: string }[] | null>(null);
   const [vista, setVista] = useState<'cuenta' | 'catalogo' | 'pedidos'>('cuenta');
   const [carrito, setCarrito] = useState<CarritoItem[]>([]);
+
+  const clienteId = datos?.cliente.id ?? null;
+
+  useEffect(() => {
+    setCarrito(clienteId ? leerCarrito(clienteId) : []);
+  }, [clienteId]);
+
+  useEffect(() => {
+    if (!clienteId) return;
+    try {
+      localStorage.setItem(`${CLAVE_CARRITO}_${clienteId}`, JSON.stringify(carrito));
+    } catch {
+      // sin espacio para persistir el carrito
+    }
+  }, [carrito, clienteId]);
 
   const base = obtenerBaseUrl();
 
