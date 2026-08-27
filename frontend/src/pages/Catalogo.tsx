@@ -1,9 +1,9 @@
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { Search, ScanLine, X, RefreshCw, Package, Plus, Camera, FolderOpen } from 'lucide-react';
 import { api, q } from '../api/client';
 import { Producto, ItemCatalog } from '../api/types';
-import { useApi, useAccion } from '../hooks/useApi';
+import { useAccion } from '../hooks/useApi';
 import {
   Card,
   Modal,
@@ -46,10 +46,63 @@ export default function Catalogo() {
     }
   };
 
-  const listado = useApi<ItemCatalog>(
-    () => api.get(`/catalogo${q({ busqueda, limite: '60' })}`),
-    [busqueda]
+  const [productos, setProductos] = useState<Producto[]>([]);
+  const [total, setTotal] = useState(0);
+  const [cargando, setCargando] = useState(true);
+  const [cargandoMas, setCargandoMas] = useState(false);
+  const [errorPag, setErrorPag] = useState<string | null>(null);
+  const offsetRef = useRef(0);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const PAGE_SIZE = 60;
+  const hayMas = productos.length < total;
+
+  const cargar = useCallback(
+    async (reset: boolean) => {
+      if (reset) {
+        offsetRef.current = 0;
+        setCargando(true);
+        setErrorPag(null);
+      } else {
+        setCargandoMas(true);
+      }
+      try {
+        const off = reset ? 0 : offsetRef.current;
+        const res = await api.get<ItemCatalog>(
+          `/catalogo${q({ busqueda, limite: String(PAGE_SIZE), offset: String(off) })}`,
+        );
+        setProductos((prev) => (reset ? res.filas : [...prev, ...res.filas]));
+        setTotal(res.total);
+        offsetRef.current = off + res.filas.length;
+      } catch (e) {
+        setErrorPag(e instanceof Error ? e.message : 'Error de conexion');
+      } finally {
+        setCargando(false);
+        setCargandoMas(false);
+      }
+    },
+    [busqueda],
   );
+
+  useEffect(() => {
+    void cargar(true);
+  }, [cargar]);
+
+  useEffect(() => {
+    if (!sentinelRef.current || !hayMas) return;
+    const obs = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting && !cargando && !cargandoMas && hayMas) {
+          void cargar(false);
+        }
+      },
+      { rootMargin: '400px' },
+    );
+    obs.observe(sentinelRef.current);
+    return () => obs.disconnect();
+  }, [cargar, cargando, cargandoMas, hayMas]);
+
+  const recargar = useCallback(() => void cargar(true), [cargar]);
+
   const accion = useAccion();
 
   const buscarSkuManual = async (sku: string) => {
@@ -79,7 +132,7 @@ export default function Catalogo() {
         imagen: datos.imagen !== undefined ? datos.imagen : editar.imagen,
       });
       setEditar(null);
-      await listado.recargar();
+      recargar();
     });
     if (ok) setTarjeta({ tipo: 'exito', msg: 'Producto actualizado' });
   };
@@ -97,16 +150,16 @@ export default function Catalogo() {
       });
       setNuevo(false);
       setFormNuevo({ sku: '', nombre: '', talla: '', color: '', precio_costo: '', imagen: '' });
-      await listado.recargar();
+      recargar();
     });
-    if (ok) setTarjeta({ tipo: 'exito', msg: 'Producto agregado al catálogo' });
+    if (ok) setTarjeta({ tipo: 'exito', msg: 'Producto agregado al catalogo' });
   };
 
   return (
     <div className="max-w-4xl">
       <EncabezadoPagina
         titulo="Catálogo de productos"
-        subtitulo={`${listado.datos?.total ?? 0} productos sincronizados de NICE`}
+        subtitulo={`${total} productos sincronizados de NICE`}
         accion={
           <div className="flex gap-2">
             <button onClick={() => setNuevo(true)} className={botonSecundario}>
@@ -190,67 +243,82 @@ export default function Catalogo() {
         </Card>
       )}
 
-      {listado.cargando ? (
+      {cargando ? (
         <Cargando />
-      ) : !listado.datos?.filas.length ? (
-        <Vacio mensaje="Sin productos. Ejecuta la sincronización NICE en Configuración." />
+      ) : errorPag ? (
+        <Alerta tipo="error" mensaje={errorPag} />
+      ) : !productos.length ? (
+        <Vacio mensaje="Sin productos. Ejecuta la sincronizacion NICE en Configuracion." />
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
-          {listado.datos.filas.map((p) => (
-            <Card
-              key={p.id}
-              className="p-3 hover:shadow-md transition cursor-pointer"
-              onClick={() => setEditar(p)}
-            >
-              <button
-                type="button"
-                aria-label="Ampliar foto"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setImagenZoom(p);
-                }}
-                className="block w-full h-24 rounded-xl bg-slate-100 overflow-hidden mb-2 cursor-zoom-in"
+        <>
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
+            {productos.map((p) => (
+              <Card
+                key={p.id}
+                className="p-3 hover:shadow-md transition cursor-pointer"
+                onClick={() => setEditar(p)}
               >
-                {p.imagen ? (
-                  <img
-                    src={p.imagen}
-                    referrerPolicy="no-referrer"
-                    alt={p.nombre}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-slate-300">
-                    <Package size={28} />
+                <button
+                  type="button"
+                  aria-label="Ampliar foto"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setImagenZoom(p);
+                  }}
+                  className="block w-full h-24 rounded-xl bg-slate-100 overflow-hidden mb-2 cursor-zoom-in"
+                >
+                  {p.imagen ? (
+                    <img
+                      src={p.imagen}
+                      referrerPolicy="no-referrer"
+                      alt={p.nombre}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-slate-300">
+                      <Package size={28} />
+                    </div>
+                  )}
+                </button>
+                <p className="text-[10px] font-semibold text-marca-600 truncate">{p.sku}</p>
+                <p className="text-sm font-medium text-slate-700 line-clamp-2 min-h-[2.5rem]">
+                  {p.nombre}
+                </p>
+                {(p.talla || p.color) && (
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {p.talla && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
+                        {p.talla}
+                      </span>
+                    )}
+                    {p.color && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
+                        {p.color}
+                      </span>
+                    )}
                   </div>
                 )}
-              </button>
-              <p className="text-[10px] font-semibold text-marca-600 truncate">{p.sku}</p>
-              <p className="text-sm font-medium text-slate-700 line-clamp-2 min-h-[2.5rem]">
-                {p.nombre}
-              </p>
-              {(p.talla || p.color) && (
-                <div className="mt-1 flex flex-wrap gap-1">
-                  {p.talla && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
-                      {p.talla}
-                    </span>
-                  )}
-                  {p.color && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
-                      {p.color}
-                    </span>
-                  )}
+                <div className="mt-1.5 flex items-baseline gap-1.5">
+                  <span className="font-bold text-emerald-600">{moneda(p.precio_publico)}</span>
+                  <span className="text-[10px] text-slate-300 line-through">
+                    {moneda(p.precio_costo)}
+                  </span>
                 </div>
-              )}
-              <div className="mt-1.5 flex items-baseline gap-1.5">
-                <span className="font-bold text-emerald-600">{moneda(p.precio_publico)}</span>
-                <span className="text-[10px] text-slate-300 line-through">
-                  {moneda(p.precio_costo)}
-                </span>
-              </div>
-            </Card>
-          ))}
-        </div>
+              </Card>
+            ))}
+          </div>
+          <div ref={sentinelRef} className="h-1" />
+          {cargandoMas && (
+            <div className="py-6 flex justify-center">
+              <Cargando />
+            </div>
+          )}
+          {!hayMas && productos.length > 0 && (
+            <p className="text-center text-xs text-slate-400 py-4">
+              {productos.length} de {total} productos
+            </p>
+          )}
+        </>
       )}
 
       {imagenZoom && (
