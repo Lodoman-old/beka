@@ -35,11 +35,7 @@ export function obtenerToken(): string | null {
 
 export function cerrarSesion(): void {
   localStorage.removeItem(LOCAL_STORAGE_TOKEN);
-  if (Capacitor.isNativePlatform()) {
-    window.location.reload();
-    return;
-  }
-  window.location.href = `${obtenerBaseUrl()}/login`;
+  window.location.href = '/login';
 }
 
 export function haySesionAdmin(): boolean {
@@ -71,7 +67,7 @@ async function peticion<T>({ metodo, path, cuerpo, token }: Peticion): Promise<T
     ) {
       localStorage.removeItem(LOCAL_STORAGE_TOKEN);
       if (!window.location.pathname.startsWith('/login')) {
-        window.location.href = `${obtenerBaseUrl()}/login`;
+        window.location.href = '/login';
       }
     }
     const cuerpoError = await respuesta.json().catch(() => ({}));

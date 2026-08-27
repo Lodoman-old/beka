@@ -90,9 +90,9 @@ export default function Catalogo() {
   useEffect(() => {
     const onScroll = () => {
       if (cargando || cargandoMas || !hayMas) return;
-      const scrolled = window.innerHeight + window.scrollY;
-      const total = document.documentElement.scrollHeight;
-      if (scrolled >= total - 500) void cargar(false);
+      const el = document.scrollingElement || document.documentElement;
+      const scrolled = el.clientHeight + el.scrollTop;
+      if (scrolled >= el.scrollHeight - 500) void cargar(false);
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);

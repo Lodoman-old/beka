@@ -123,7 +123,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 grid grid-cols-6 pb-[env(safe-area-inset-bottom)]">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 grid grid-cols-7 pb-[env(safe-area-inset-bottom)]">
         {enlaces.map(({ a, etiqueta, Icono }) => (
           <NavLink
             key={a}
