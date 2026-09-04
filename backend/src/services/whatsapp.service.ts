@@ -14,7 +14,8 @@ import { env } from '../config/env';
 import { EntidadAbono, FilaAbono, FilaVenta } from '../types';
 import { abonosPendientesDeNotificar, marcarNotificacion } from './abonos.service';
 import { asegurarCredencialesPortal } from './clientes.service';
-import { nombreNegocio, DIR_DATOS, obtenerValor, telefonoAdmin } from './sistema.service';
+import { nombreNegocio, DIR_DATOS, obtenerValor, telefonoAdmin, apiUrl, enlaceDocumento } from './sistema.service';
+import { nuevoTokenAbono, nuevoTokenVenta } from './recibos.service';
 import { pdfAbono, pdfVenta } from './comprobantes.service';
 
 let cliente: WASocket | null = null;
@@ -330,8 +331,24 @@ export async function construirMensajeAbono(
   const portal = await bloquePortal(entidad.telefono);
   lineas.push('', '¡Gracias por tu confianza! 🙏');
   if (portal) lineas.push(...portal.split('\n'));
+  const enlace = await enlaceDocumentoAbono(abono.id);
+  if (enlace) lineas.push('', `📄 Tu comprobante: ${enlace}`);
   lineas.push('', `— ${negocio}`);
   return lineas.join('\n');
+}
+
+async function enlaceDocumentoAbono(idAbono: number): Promise<string | null> {
+  const base = await apiUrl();
+  if (!base) return null;
+  const { token } = nuevoTokenAbono(idAbono);
+  return (await enlaceDocumento(token));
+}
+
+async function enlaceDocumentoVenta(idVenta: number): Promise<string | null> {
+  const base = await apiUrl();
+  if (!base) return null;
+  const { token } = nuevoTokenVenta(idVenta);
+  return (await enlaceDocumento(token));
 }
 
 function jidDe(telefono: string): string {
@@ -370,9 +387,12 @@ export async function notificarAbono(abono: FilaAbono, entidad: EntidadAbono): P
   if (!sesionWhatsAppActiva()) return;
   try {
     const texto = await construirMensajeAbono(abono, entidad);
-    const pdf = await pdfAbono(abono.id);
     await enviarMensajeA(telefono, texto);
-    await enviarPDFA(telefono, pdf.buffer, pdf.nombre);
+    const baseApi = await apiUrl();
+    if (!baseApi) {
+      const pdf = await pdfAbono(abono.id);
+      await enviarPDFA(telefono, pdf.buffer, pdf.nombre);
+    }
     await marcarNotificacion(abono.id, 'ENVIADA');
     console.log(`[whatsapp] comprobante + PDF enviados a ${telefono} (abono #${abono.id})`);
   } catch (e) {
@@ -397,12 +417,18 @@ export async function notificarVenta(venta: FilaVenta): Promise<void> {
         ? `Saldo pendiente: *${moneda(venta.saldo_pendiente)}*`
         : '🎉 ¡Pagada por completo!',
       '',
-      'Te enviamos tu recibo en PDF. ¡Gracias por tu confianza! 🙏',
+      'Te enviamos tu recibo. ¡Gracias por tu confianza! 🙏',
       ...(portal ? portal.split('\n') : []),
     ].join('\n');
-    const pdf = await pdfVenta(venta.id);
-    await enviarMensajeA(telefono, texto);
-    await enviarPDFA(telefono, pdf.buffer, pdf.nombre);
+    const baseApi = await apiUrl();
+    const textoFinal = baseApi
+      ? texto + (await enlaceDocumentoVenta(venta.id).then((e) => (e ? `\n📄 Tu recibo: ${e}` : '')))
+      : texto;
+    await enviarMensajeA(telefono, textoFinal);
+    if (!baseApi) {
+      const pdf = await pdfVenta(venta.id);
+      await enviarPDFA(telefono, pdf.buffer, pdf.nombre);
+    }
     console.log(`[whatsapp] recibo de venta #${venta.id} enviado a ${telefono}`);
   } catch (e) {
     console.error(`[whatsapp] fallo al enviar recibo de venta #${venta.id}:`, (e as Error).message);
@@ -464,8 +490,11 @@ async function procesarPendiente(abono: FilaAbono, telefono: string | null): Pro
   try {
     const texto = await construirMensajePendiente(abono);
     await enviarMensajeA(telefono, texto);
-    const pdf = await pdfAbono(abono.id);
-    await enviarPDFA(telefono, pdf.buffer, pdf.nombre);
+    const baseApi = await apiUrl();
+    if (!baseApi) {
+      const pdf = await pdfAbono(abono.id);
+      await enviarPDFA(telefono, pdf.buffer, pdf.nombre);
+    }
     await marcarNotificacion(abono.id, 'ENVIADA');
     console.log(`[whatsapp] abono #${abono.id} enviado y marcado ENVIADA`);
   } catch (e) {

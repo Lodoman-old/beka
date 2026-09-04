@@ -8,6 +8,7 @@ import Login from './pages/Login';
 import Portal from './pages/Portal';
 import Dashboard from './pages/Dashboard';
 import Clientes from './pages/Clientes';
+import ClienteEstadoCuenta from './pages/ClienteEstadoCuenta';
 import Ventas from './pages/Ventas';
 import VentaDetalle from './pages/VentaDetalle';
 import Pedidos from './pages/Pedidos';
@@ -142,6 +143,7 @@ export default function App() {
                 <Routes>
                   <Route path="/" element={<Dashboard />} />
                   <Route path="/clientes" element={<Clientes />} />
+                  <Route path="/clientes/:id" element={<ClienteEstadoCuenta />} />
                   <Route path="/ventas" element={<Ventas />} />
                   <Route path="/ventas/:id" element={<VentaDetalle />} />
                   <Route path="/pedidos" element={<Pedidos />} />

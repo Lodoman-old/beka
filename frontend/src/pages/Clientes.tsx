@@ -1,5 +1,6 @@
 import { FormEvent, useState } from 'react';
-import { Plus, Search, Pencil, Trash2, Phone, Globe, Copy, RefreshCw } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Plus, Search, Pencil, Trash2, Phone, Globe, Copy, RefreshCw, Wallet } from 'lucide-react';
 import { api, q, obtenerBaseUrl } from '../api/client';
 import { Cliente, ItemClientes } from '../api/types';
 import { useApi, useAccion } from '../hooks/useApi';
@@ -50,6 +51,7 @@ async function copiarTexto(texto: string): Promise<void> {
 }
 
 export default function Clientes() {
+  const navigate = useNavigate();
   const [busqueda, setBusqueda] = useState('');
   const [modal, setModal] = useState<{ abierto: boolean; editar: Cliente | null }>({
     abierto: false,
@@ -208,6 +210,14 @@ export default function Clientes() {
                           title="Acceso del cliente al portal"
                         >
                           <Globe size={16} />
+                        </button>
+                        <button
+                          onClick={() => navigate(`/clientes/${c.id}`)}
+                          className="p-2 rounded-lg hover:bg-slate-100 text-marca-600"
+                          aria-label="Estado de cuenta"
+                          title="Ver estado de cuenta del cliente"
+                        >
+                          <Wallet size={16} />
                         </button>
                         <button
                           onClick={() => abrirEditar(c)}

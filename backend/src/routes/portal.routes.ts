@@ -5,6 +5,8 @@ import { firmarToken, necesitaAuth, necesitaRol, ROL_CLIENTE, verificarPassword 
 import { buscarProductos } from '../services/catalogo.service';
 import { crearPedido } from '../services/pedidos.service';
 import { notificarAdminPedido } from '../services/whatsapp.service';
+import { estadoDeCuentaCliente, nuevoTokenVenta, nuevoTokenAbono } from '../services/recibos.service';
+import { historialClienteMeses } from '../services/sistema.service';
 
 const router = Router();
 
@@ -225,6 +227,67 @@ router.get(
     }));
 
     res.json({ total: totalRows[0]?.total ?? 0, filas: resultado });
+  })
+);
+
+router.get(
+  '/mis-compras',
+  necesitaAuth,
+  necesitaRol(ROL_CLIENTE),
+  envolver(async (req, res) => {
+    const claim = (res.locals as { claim: { id: number } }).claim;
+    const filtro = await historialClienteMeses();
+    const cuenta = await estadoDeCuentaCliente(claim.id);
+    res.json({ filtro, ...cuenta });
+  })
+);
+
+router.post(
+  '/comprobante',
+  necesitaAuth,
+  necesitaRol(ROL_CLIENTE),
+  envolver(async (req, res) => {
+    const claim = (res.locals as { claim: { id: number } }).claim;
+    const { tipo, id } = req.body as { tipo?: string; id?: number };
+    const entidad = Number(id);
+    if (!Number.isInteger(entidad) || entidad <= 0 || (tipo !== 'venta' && tipo !== 'abono')) {
+      throw new AppError(400, 'Tipo o id invalido');
+    }
+
+    // Verificar que el recurso pertenece al cliente y es visible
+    if (tipo === 'venta') {
+      const { rows } = await pool.query(
+        `SELECT estado, fecha FROM ventas WHERE id = $1 AND cliente_id = $2`,
+        [entidad, claim.id]
+      );
+      if (!rows.length) throw new AppError(404, 'Venta no encontrada');
+      const venta = rows[0] as { estado: string; fecha: string };
+      if (venta.estado !== 'PENDIENTE') {
+        const filtro = await historialClienteMeses();
+        if (filtro.tipo === 'MESES') {
+          const corte = new Date(Date.now() - filtro.meses * 30 * 24 * 60 * 60 * 1000);
+          if (new Date(venta.fecha) < corte) {
+            throw new AppError(403, 'Este recibo ya no está disponible. Solicítalo al negocio.');
+          }
+        }
+      }
+      const t = nuevoTokenVenta(entidad);
+      res.json({ tipo: 'venta', id: entidad, token: t.token, expira: t.expira });
+      return;
+    }
+
+    // abono
+    const { rows } = await pool.query(
+      `SELECT a.id
+         FROM abonos a
+        WHERE a.id = $1
+          AND (a.venta_id IN (SELECT id FROM ventas WHERE cliente_id = $2)
+               OR a.viaje_id IN (SELECT id FROM viajes WHERE cliente_id = $2))`,
+      [entidad, claim.id]
+    );
+    if (!rows.length) throw new AppError(404, 'Abono no encontrado');
+    const t = nuevoTokenAbono(entidad);
+    res.json({ tipo: 'abono', id: entidad, token: t.token, expira: t.expira });
   })
 );
 

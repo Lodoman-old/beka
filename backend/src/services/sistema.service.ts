@@ -128,12 +128,63 @@ export async function asegurarConfiguracionBase(): Promise<void> {
   if (telAdmin === null) {
     await guardarValor('TELEFONO_ADMIN', '');
   }
+  const historial = await obtenerValor('HISTORIAL_CLIENTE');
+  if (historial === null) {
+    await guardarValor('HISTORIAL_CLIENTE', 'TODO');
+  }
+  const prefijoFolio = await obtenerValor('PREFIJO_FOLIO');
+  if (prefijoFolio === null) {
+    await guardarValor('PREFIJO_FOLIO', 'BEKA');
+  }
+  const apiUrl = await obtenerValor('API_URL');
+  if (apiUrl === null) {
+    await guardarValor('API_URL', '');
+  }
   console.log('[config] variables del sistema listas');
 }
 
 export async function telefonoAdmin(): Promise<string | null> {
   const valor = await obtenerValor('TELEFONO_ADMIN');
   return valor && valor.trim() ? valor.trim() : null;
+}
+
+export type FiltroHistorial = { tipo: 'TODO' } | { tipo: 'MESES'; meses: number };
+
+export async function historialClienteMeses(): Promise<FiltroHistorial> {
+  const valor = await obtenerValor('HISTORIAL_CLIENTE');
+  const crudo = valor?.trim() ?? '';
+  if (!crudo || crudo.toUpperCase() === 'TODO') return { tipo: 'TODO' };
+  const meses = parseInt(crudo, 10);
+  if (Number.isFinite(meses) && meses > 0) return { tipo: 'MESES', meses };
+  return { tipo: 'TODO' };
+}
+
+export async function prefijoFolio(): Promise<string> {
+  const valor = await obtenerValor('PREFIJO_FOLIO');
+  return valor && valor.trim() ? valor.trim().toUpperCase() : 'BEKA';
+}
+
+export async function apiUrl(): Promise<string> {
+  const valor = await obtenerValor('API_URL');
+  return valor && valor.trim() ? valor.trim().replace(/\/+$/, '') : '';
+}
+
+export async function enlaceDocumento(token: string): Promise<string | null> {
+  const base = await apiUrl();
+  if (!base) return null;
+  return `${base}/api/doc/${token}`;
+}
+
+export async function folioVenta(idVenta: number, fecha?: string | Date): Promise<string> {
+  const prefijo = await prefijoFolio();
+  let anio: number;
+  if (fecha) {
+    anio = new Date(fecha).getFullYear();
+  } else {
+    const { rows } = await pool.query('SELECT fecha FROM ventas WHERE id = $1', [idVenta]);
+    anio = rows.length ? new Date(rows[0].fecha as string).getFullYear() : new Date().getFullYear();
+  }
+  return `${prefijo}-${anio}-${String(idVenta).padStart(5, '0')}`;
 }
 
 export function calcularPrecioPublico(precioCosto: number, margen: number): number {

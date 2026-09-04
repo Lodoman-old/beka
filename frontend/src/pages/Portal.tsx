@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Bus, LogOut, Tag, Wallet, ShoppingBag, ClipboardList, UserCircle } from 'lucide-react';
+import { Bus, LogOut, Tag, Wallet, ShoppingBag, ClipboardList, UserCircle, FileText } from 'lucide-react';
 import { obtenerBaseUrl } from '../api/client';
 import Logo from '../components/Logo';
 import PortalCatalogo, { type CarritoItem } from './PortalCatalogo';
@@ -7,14 +7,30 @@ import PortalPedidos from './PortalPedidos';
 
 const TOKEN_CLIENTE = 'beka_token_cliente';
 
+interface AbonoPortal {
+  id: number;
+  monto: number;
+  metodo: string;
+  fecha: string;
+}
+
 interface Cuenta {
   tipo: 'venta' | 'viaje';
   id: number;
+  folio: string;
+  estado: 'PENDIENTE' | 'LIQUIDADO';
   total: number;
   saldo_pendiente: number;
   fecha: string;
-  recargo_pct: number | null;
-  abonos: { id: number; monto: number; metodo: string; fecha: string }[];
+  destino?: string;
+  abonos: AbonoPortal[];
+}
+
+interface MisCompras {
+  filtro: { tipo: 'TODO' } | { tipo: 'MESES'; meses: number };
+  total_adeudado: number;
+  ventas: Cuenta[];
+  viajes: Cuenta[];
 }
 
 interface MiCuenta {
@@ -41,12 +57,110 @@ function leerCarrito(clienteId: number): CarritoItem[] {
   }
 }
 
+function ListadoCompras({
+  compras,
+  moneda: fmt,
+  onRecibo,
+}: {
+  compras: MisCompras | null;
+  moneda: (n: number) => string;
+  onRecibo: (tipo: 'venta' | 'abono', id: number) => void;
+}) {
+  const items: Cuenta[] = [
+    ...(compras?.ventas ?? []),
+    ...(compras?.viajes ?? []),
+  ];
+
+  if (!compras || items.length === 0) {
+    return (
+      <div className="bg-white rounded-2xl p-8 text-center text-slate-500">
+        No tienes movimientos en tu estado de cuenta
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {items.map((c) => (
+        <div key={`${c.tipo}-${c.id}`} className="bg-white rounded-2xl shadow-sm p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2">
+              {c.tipo === 'venta' ? (
+                <Tag size={18} className="text-marca-600" />
+              ) : (
+                <Bus size={18} className="text-marca-600" />
+              )}
+              <div>
+                <p className="font-semibold text-slate-900">
+                  {c.tipo === 'venta'
+                    ? c.folio || `Venta #${c.id}`
+                    : `${c.destino ?? `Viaje #${c.id}`}`}
+                </p>
+                <p className="text-xs text-slate-400">
+                  {new Date(c.fecha).toLocaleDateString('es-MX')}
+                  {' · '}
+                  <span
+                    className={
+                      c.estado === 'LIQUIDADO' ? 'text-emerald-600 font-semibold' : 'text-amber-600 font-semibold'
+                    }
+                  >
+                    {c.estado === 'LIQUIDADO' ? 'Pagada' : 'En deuda'}
+                  </span>
+                </p>
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <p className="text-xs text-slate-400">
+                {c.estado === 'LIQUIDADO' ? 'Pagado' : 'Saldo pendiente'}
+              </p>
+              <p className={`font-black ${c.estado === 'LIQUIDADO' ? 'text-emerald-600' : 'text-red-600'}`}>
+                {fmt(c.estado === 'LIQUIDADO' ? c.total : c.saldo_pendiente)}
+              </p>
+            </div>
+          </div>
+
+          {c.abonos.length > 0 && (
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">
+                Tus abonos
+              </p>
+              <div className="space-y-1">
+                {c.abonos.map((a) => (
+                  <div key={a.id} className="flex items-center justify-between text-sm">
+                    <span className="text-slate-600">
+                      {new Date(a.fecha).toLocaleDateString('es-MX')} · {a.metodo}
+                    </span>
+                    <span className="font-semibold text-emerald-600">{fmt(a.monto)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="mt-4 border-t border-slate-100 pt-3 flex items-center justify-end gap-2">
+            {c.tipo === 'venta' && (
+              <button
+                onClick={() => onRecibo('venta', c.id)}
+                className="flex items-center gap-1.5 text-xs font-semibold text-marca-700 hover:text-marca-900 bg-marca-50 hover:bg-marca-100 px-3 py-2 rounded-lg transition"
+              >
+                <FileText size={14} /> Recibo
+              </button>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function Portal() {
   const [usuario, setUsuario] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
   const [datos, setDatos] = useState<MiCuenta | null>(null);
+  const [compras, setCompras] = useState<MisCompras | null>(null);
+  const [descarReg, setDescarReg] = useState('');
   const [sesion, setSesion] = useState<{ nombre: string } | null>(null);
   const [candidatos, setCandidatos] = useState<{ id: number; nombre: string }[] | null>(null);
   const [vista, setVista] = useState<'cuenta' | 'catalogo' | 'pedidos'>('cuenta');
@@ -85,13 +199,37 @@ export default function Portal() {
   }, []);
 
   async function cargarCuenta(token: string): Promise<void> {
-    const r = await fetch(`${base}/api/portal/mi-cuenta`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!r.ok) throw new Error('Sesión expirada');
-    const cuerpo = (await r.json()) as MiCuenta;
-    setDatos(cuerpo);
-    setSesion({ nombre: cuerpo.cliente.nombre });
+    const [r1, r2] = await Promise.all([
+      fetch(`${base}/api/portal/mi-cuenta`, { headers: { Authorization: `Bearer ${token}` } }),
+      fetch(`${base}/api/portal/mis-compras`, { headers: { Authorization: `Bearer ${token}` } }),
+    ]);
+    if (!r1.ok || !r2.ok) throw new Error('Sesión expirada');
+    const [cuerpo1, cuerpo2] = (await Promise.all([r1.json(), r2.json()])) as [MiCuenta, MisCompras];
+    setDatos(cuerpo1);
+    setCompras(cuerpo2);
+    setSesion({ nombre: cuerpo1.cliente.nombre });
+  }
+
+  async function obtenerRecibo(tipo: 'venta' | 'abono', id: number) {
+    const t = localStorage.getItem(TOKEN_CLIENTE);
+    if (!t) return;
+    setDescarReg(`Generando...`);
+    try {
+      const r = await fetch(`${base}/api/portal/comprobante`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` },
+        body: JSON.stringify({ tipo, id }),
+      });
+      const cuerpo = (await r.json()) as { error?: string; token?: string; expira?: string };
+      if (!r.ok || !cuerpo.token) throw new Error(cuerpo.error ?? 'No se pudo generar el recibo');
+      const url = `${base}/api/doc/${cuerpo.token}`;
+      setDescarReg('Listo');
+      setTimeout(() => setDescarReg(''), 2500);
+      window.open(url, '_blank');
+    } catch (e) {
+      setDescarReg((e as Error).message);
+      setTimeout(() => setDescarReg(''), 4000);
+    }
   }
 
   async function alEnviar(e: FormEvent) {
@@ -178,65 +316,29 @@ export default function Portal() {
         {vista === 'cuenta' && (
           <div className="max-w-2xl mx-auto px-4 pt-6">
             <h1 className="text-2xl font-black text-slate-900 mb-1">Hola, {datos.cliente.nombre}</h1>
-            <p className="text-sm text-slate-500 mb-4">Estas son tus cuentas pendientes</p>
+            <p className="text-sm text-slate-500 mb-4">
+              Tu estado de cuenta. Las deudas pendientes siempre se muestran.
+            </p>
+
+            {descarReg && (
+              <div className="mb-4 p-3 bg-slate-100 border border-slate-200 rounded-xl text-sm text-center text-slate-700">
+                {descarReg}
+              </div>
+            )}
 
             <div className="bg-slate-900 text-white rounded-2xl p-5 mb-6 flex items-center justify-between">
               <div>
                 <p className="text-sm text-slate-300">Total que te falta por pagar</p>
-                <p className="text-3xl font-black mt-1">{moneda(datos.total_adeudado)}</p>
+                <p className="text-3xl font-black mt-1">{moneda(compras?.total_adeudado ?? 0)}</p>
               </div>
               <Wallet size={40} className="text-marca-400" />
             </div>
 
-            <div className="space-y-4">
-              {datos.cuentas.length === 0 && (
-                <div className="bg-white rounded-2xl p-8 text-center text-slate-500">
-                  No tienes cuentas pendientes
-                </div>
-              )}
-              {datos.cuentas.map((c) => (
-                <div key={`${c.tipo}-${c.id}`} className="bg-white rounded-2xl shadow-sm p-5">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-2">
-                      {c.tipo === 'venta' ? (
-                        <Tag size={18} className="text-marca-600" />
-                      ) : (
-                        <Bus size={18} className="text-marca-600" />
-                      )}
-                      <div>
-                        <p className="font-semibold text-slate-900">
-                          {c.tipo === 'venta' ? `Venta #${c.id}` : `Viaje #${c.id}`}
-                        </p>
-                        <p className="text-xs text-slate-400">
-                          Fecha: {new Date(c.fecha).toLocaleDateString('es-MX')}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-xs text-slate-400">Saldo pendiente</p>
-                      <p className="font-black text-red-600">{moneda(c.saldo_pendiente)}</p>
-                    </div>
-                  </div>
-                  {c.abonos.length > 0 && (
-                    <div className="mt-4 border-t border-slate-100 pt-3">
-                      <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">
-                        Tus abonos
-                      </p>
-                      <div className="space-y-1">
-                        {c.abonos.map((a) => (
-                          <div key={a.id} className="flex items-center justify-between text-sm">
-                            <span className="text-slate-600">
-                              {new Date(a.fecha).toLocaleDateString('es-MX')} · {a.metodo}
-                            </span>
-                            <span className="font-semibold text-emerald-600">{moneda(a.monto)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+            <ListadoCompras
+              compras={compras}
+              moneda={moneda}
+              onRecibo={(tipo, id) => void obtenerRecibo(tipo, id)}
+            />
           </div>
         )}
 

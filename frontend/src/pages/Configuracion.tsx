@@ -74,6 +74,9 @@ export default function Configuracion() {
   const [passNice, setPassNice] = useState('');
   const [urlPortal, setUrlPortal] = useState('');
   const [telAdmin, setTelAdmin] = useState('');
+  const [historialCliente, setHistorialCliente] = useState('');
+  const [prefijoFolio, setPrefijoFolio] = useState('');
+  const [apiUrlCfg, setApiUrlCfg] = useState('');
   const [passActual, setPassActual] = useState('');
   const [passNueva, setPassNueva] = useState('');
   const [claveCambiada, setClaveCambiada] = useState(false);
@@ -230,6 +233,34 @@ export default function Configuracion() {
       await api.put('/config', { clave: 'TELEFONO_ADMIN', valor: telAdmin.trim().replace(/\D/g, '') });
       await config.recargar();
       setTelAdmin('');
+    });
+  };
+
+  const guardarHistorialCliente = (e: FormEvent) => {
+    e.preventDefault();
+    void accion.ejecutar(async () => {
+      const valor = historialCliente.trim();
+      await api.put('/config', { clave: 'HISTORIAL_CLIENTE', valor: valor || 'TODO' });
+      await config.recargar();
+      setHistorialCliente('');
+    });
+  };
+
+  const guardarPrefijoFolio = (e: FormEvent) => {
+    e.preventDefault();
+    void accion.ejecutar(async () => {
+      await api.put('/config', { clave: 'PREFIJO_FOLIO', valor: prefijoFolio.trim() || 'BEKA' });
+      await config.recargar();
+      setPrefijoFolio('');
+    });
+  };
+
+  const guardarApiUrlCfg = (e: FormEvent) => {
+    e.preventDefault();
+    void accion.ejecutar(async () => {
+      await api.put('/config', { clave: 'API_URL', valor: apiUrlCfg.trim().replace(/\/+$/, '') });
+      await config.recargar();
+      setApiUrlCfg('');
     });
   };
 
@@ -497,6 +528,93 @@ export default function Configuracion() {
             placeholder="Ej. 4121234567"
             value={telAdmin}
             onChange={(e) => setTelAdmin(e.target.value)}
+          />
+          <button type="submit" className={botonSecundario}>
+            Guardar
+          </button>
+        </form>
+      </Card>
+
+      <Card className="p-5 mb-4">
+        <h2 className="font-semibold text-slate-800 mb-1 flex items-center gap-2">
+          <Clock size={18} className="text-marca-600" /> Historial visible para el cliente
+        </h2>
+        <p className="text-sm text-slate-500 mb-3">
+          {(() => {
+            const actual = valorDe('HISTORIAL_CLIENTE');
+            return actual ? (
+              <>
+                Actual: <span className="font-bold text-slate-700">{actual === 'TODO' ? 'Todo el historial' : `Últimos ${actual} meses`}</span>
+              </>
+            ) : (
+              'Cuánto tiempo de su historial (Web de compras) puede ver el cliente en su estado de cuenta.'
+            );
+          })()}
+        </p>
+        <form onSubmit={guardarHistorialCliente} className="flex gap-2">
+          <input
+            className={inputClase + ' flex-1'}
+            placeholder='Meses (ej. "12") o "TODO" para todo'
+            value={historialCliente}
+            onChange={(e) => setHistorialCliente(e.target.value)}
+          />
+          <button type="submit" className={botonSecundario}>
+            Guardar
+          </button>
+        </form>
+      </Card>
+
+      <Card className="p-5 mb-4">
+        <h2 className="font-semibold text-slate-800 mb-1 flex items-center gap-2">
+          <Link2 size={18} className="text-marca-600" /> Prefijo de folio de recibos
+        </h2>
+        <p className="text-sm text-slate-500 mb-3">
+          {(() => {
+            const actual = valorDe('PREFIJO_FOLIO');
+            return actual ? (
+              <>
+                Actual: <span className="font-bold text-slate-700">{actual}</span>
+              </>
+            ) : (
+              'Prefijo para numerar los recibos (ej. BEKA-2026-00001).'
+            );
+          })()}
+        </p>
+        <form onSubmit={guardarPrefijoFolio} className="flex gap-2">
+          <input
+            className={inputClase + ' flex-1'}
+            placeholder="Ej. BEKA"
+            value={prefijoFolio}
+            onChange={(e) => setPrefijoFolio(e.target.value)}
+          />
+          <button type="submit" className={botonSecundario}>
+            Guardar
+          </button>
+        </form>
+      </Card>
+
+      <Card className="p-5 mb-4">
+        <h2 className="font-semibold text-slate-800 mb-1 flex items-center gap-2">
+          <Globe size={18} className="text-marca-600" /> URL pública del servidor (recibos)
+        </h2>
+        <p className="text-sm text-slate-500 mb-3">
+          {(() => {
+            const actual = valorDe('API_URL');
+            return actual ? (
+              <>
+                Actual: <span className="font-bold text-slate-700">{actual}</span>
+              </>
+            ) : (
+              'URL pública de la API para que los clientes abran sus recibos desde el WhatsApp (ej. https://tu-dominio.com).'
+            );
+          })()}
+        </p>
+        <form onSubmit={guardarApiUrlCfg} className="flex gap-2">
+          <input
+            className={inputClase + ' flex-1'}
+            placeholder="https://tu-dominio.com"
+            value={apiUrlCfg}
+            onChange={(e) => setApiUrlCfg(e.target.value)}
           />
           <button type="submit" className={botonSecundario}>
             Guardar
