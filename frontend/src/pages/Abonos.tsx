@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Wallet, Search, CheckCircle2, RefreshCw, Building2, Bus, X, FileText, Send } from 'lucide-react';
-import { api, q, descargarComprobante } from '../api/client';
+import { api, q, descargarComprobante, abrirEnlace } from '../api/client';
 import { Abono, ItemVentas, ItemViajes, ResultadoAbono, Venta, Viaje } from '../api/types';
 import { useApi, useAccion } from '../hooks/useApi';
 import {
@@ -210,6 +210,28 @@ export default function Abonos() {
                   ? '¡Cuenta LIQUIDADA!'
                   : `Saldo restante: ${moneda(exito.entidad.saldo_pendiente)}`}
               </p>
+              {exito.notificacion && !exito.notificacion.enviado && (
+                <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3">
+                  <p className="text-sm font-semibold text-amber-800">
+                    El envío automático no se pudo completar
+                  </p>
+                  <p className="text-xs text-amber-700 mt-0.5">
+                    {exito.notificacion.motivo === 'NO_CONECTADO'
+                      ? 'El WhatsApp del negocio está desconectado.'
+                      : exito.notificacion.motivo === 'SIN_TELEFONO'
+                        ? 'El cliente no tiene teléfono registrado.'
+                        : 'El envío falló por un problema temporal.'}
+                  </p>
+                  {exito.notificacion.enlace_respaldo && (
+                    <button
+                      onClick={() => void abrirEnlace(exito.notificacion!.enlace_respaldo!).catch(() => undefined)}
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700"
+                    >
+                      <Send size={15} /> Enviar comprobante por WhatsApp
+                    </button>
+                  )}
+                </div>
+              )}
               <div className="mt-3 flex flex-wrap gap-3">
                 <button
                   onClick={() =>

@@ -49,9 +49,9 @@ router.post(
       registrado_por: typeof req.body?.registrado_por === 'string' ? req.body.registrado_por : 'POS',
     });
 
-    void notificarAbono(resultado.abono, resultado.entidad);
+    const notificacion = await notificarAbono(resultado.abono, resultado.entidad);
 
-    res.status(201).json(resultado);
+    res.status(201).json({ ...resultado, notificacion });
   })
 );
 

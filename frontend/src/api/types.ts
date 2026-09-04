@@ -107,6 +107,11 @@ export interface ResultadoAbono {
     saldo_pendiente: number;
     estado: string;
   };
+  notificacion?: {
+    enviado: boolean;
+    motivo: 'ENVIADA' | 'NO_CONECTADO' | 'SIN_TELEFONO' | 'FALLIDA';
+    enlace_respaldo: string | null;
+  };
 }
 
 export interface Balance {

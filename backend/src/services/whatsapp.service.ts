@@ -344,6 +344,11 @@ async function enlaceDocumentoAbono(idAbono: number): Promise<string | null> {
   return (await enlaceDocumento(token));
 }
 
+export function construirEnlaceWaMe(telefono: string, texto: string): string {
+  const numero = telefono.replace(/\D/g, '');
+  return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
+}
+
 async function enlaceDocumentoVenta(idVenta: number): Promise<string | null> {
   const base = await apiUrl();
   if (!base) return null;
@@ -378,15 +383,24 @@ async function enviarPDFA(
   });
 }
 
-export async function notificarAbono(abono: FilaAbono, entidad: EntidadAbono): Promise<void> {
+export type ResultadoNotificacion = {
+  enviado: boolean;
+  motivo: 'ENVIADA' | 'NO_CONECTADO' | 'SIN_TELEFONO' | 'FALLIDA';
+  enlace_respaldo: string | null;
+};
+
+export async function notificarAbono(abono: FilaAbono, entidad: EntidadAbono): Promise<ResultadoNotificacion> {
   const telefono = normalizarTelefono(entidad.telefono);
   if (!telefono) {
     await marcarNotificacion(abono.id, 'SIN_TELEFONO');
-    return;
+    return { enviado: false, motivo: 'SIN_TELEFONO', enlace_respaldo: null };
   }
-  if (!sesionWhatsAppActiva()) return;
+  const texto = await construirMensajeAbono(abono, entidad);
+  if (!sesionWhatsAppActiva()) {
+    await marcarNotificacion(abono.id, 'PENDIENTE');
+    return { enviado: false, motivo: 'NO_CONECTADO', enlace_respaldo: construirEnlaceWaMe(telefono, texto) };
+  }
   try {
-    const texto = await construirMensajeAbono(abono, entidad);
     await enviarMensajeA(telefono, texto);
     const baseApi = await apiUrl();
     if (!baseApi) {
@@ -395,9 +409,11 @@ export async function notificarAbono(abono: FilaAbono, entidad: EntidadAbono): P
     }
     await marcarNotificacion(abono.id, 'ENVIADA');
     console.log(`[whatsapp] comprobante + PDF enviados a ${telefono} (abono #${abono.id})`);
+    return { enviado: true, motivo: 'ENVIADA', enlace_respaldo: null };
   } catch (e) {
     await marcarNotificacion(abono.id, 'FALLIDA');
     console.error(`[whatsapp] fallo al enviar abono #${abono.id}:`, (e as Error).message);
+    return { enviado: false, motivo: 'FALLIDA', enlace_respaldo: construirEnlaceWaMe(telefono, texto) };
   }
 }
 

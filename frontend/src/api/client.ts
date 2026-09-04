@@ -101,6 +101,14 @@ export async function descargarComprobante(ruta: string, _nombreArchivo: string)
   window.open(url, '_blank', 'noopener');
 }
 
+export async function abrirEnlace(url: string): Promise<void> {
+  if (Capacitor.isNativePlatform()) {
+    await Browser.open({ url });
+    return;
+  }
+  window.open(url, '_blank', 'noopener');
+}
+
 export function q(objeto: Record<string, string | number | undefined | null>): string {
   const partes = Object.entries(objeto)
     .filter(([, v]) => v !== undefined && v !== null && v !== '')
