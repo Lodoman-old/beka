@@ -349,6 +349,15 @@ export function construirEnlaceWaMe(telefono: string, texto: string): string {
   return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
 }
 
+export async function enlaceRespaldoAbono(abono: FilaAbono): Promise<string | null> {
+  const telefono = normalizarTelefono(
+    (abono as FilaAbono & { cliente_telefono?: string | null }).cliente_telefono
+  );
+  if (!telefono) return null;
+  const texto = await construirMensajePendiente(abono);
+  return construirEnlaceWaMe(telefono, texto);
+}
+
 async function enlaceDocumentoVenta(idVenta: number): Promise<string | null> {
   const base = await apiUrl();
   if (!base) return null;

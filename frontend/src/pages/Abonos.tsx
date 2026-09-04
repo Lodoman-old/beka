@@ -129,7 +129,19 @@ export default function Abonos() {
 
   const reenviar = (a: Abono) => {
     void accion.ejecutar(async () => {
-      await api.post(`/abonos/${a.id}/reintentar-notificacion`);
+      const r = await api.post<{ ok: boolean; envio_automatico: boolean; enlace_respaldo: string | null }>(
+        `/abonos/${a.id}/reintentar-notificacion`
+      );
+      if (!r.envio_automatico && r.enlace_respaldo) {
+        await abrirEnlace(r.enlace_respaldo).catch(() => undefined);
+        setAviso(
+          'El WhatsApp del negocio está desconectado. Se abrirá WhatsApp para que envíes el comprobante manualmente.'
+        );
+        setTimeout(() => setAviso(null), 8000);
+      } else {
+        setAviso('Comprobante agregado a la cola de envío automático.');
+        setTimeout(() => setAviso(null), 5000);
+      }
       await abonos.recargar();
     });
   };

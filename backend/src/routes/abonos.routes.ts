@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import * as abonos from '../services/abonos.service';
-import { notificarAbono } from '../services/whatsapp.service';
+import { notificarAbono, sesionWhatsAppActiva, enlaceRespaldoAbono } from '../services/whatsapp.service';
 import {
   envolver,
   paginacion,
@@ -66,7 +66,12 @@ router.post(
     const fila = filas.find((r) => r.id === id);
     if (!fila) throw new AppError(404, 'Abono no encontrado');
     await abonos.marcarNotificacion(id, 'PENDIENTE');
-    res.json({ ok: true });
+    if (!sesionWhatsAppActiva()) {
+      const enlace = await enlaceRespaldoAbono(fila);
+      res.json({ ok: true, envio_automatico: false, enlace_respaldo: enlace });
+      return;
+    }
+    res.json({ ok: true, envio_automatico: true, enlace_respaldo: null });
   })
 );
 
