@@ -313,26 +313,26 @@ export async function construirMensajeAbono(
   const saldo = moneda(entidad.saldo_pendiente);
 
   const lineas = [
-    `*${negocio}* · Confirmacion de abono`,
+    `*${negocio}* · Confirmación de abono`,
     '',
-    `Hola *${nombre}* 👋`,
+    `Hola *${nombre}*`,
     '',
-    `Recibimos tu abono de *${monto}* ✅`,
+    `Recibimos tu abono de *${monto}*`,
     `Correspondiente a *${entidad.descripcion}*`,
     '',
   ];
 
   if (entidad.estado === 'LIQUIDADO') {
-    lineas.push(`🎉 *Tu cuenta quedo LIQUIDADA!*`);
+    lineas.push(`*Tu cuenta quedó LIQUIDADA!*`);
   } else {
-    lineas.push(`💰 Saldo pendiente: *${saldo}*`);
+    lineas.push(`Saldo pendiente: *${saldo}*`);
   }
 
   const portal = await bloquePortal(entidad.telefono);
-  lineas.push('', '¡Gracias por tu confianza! 🙏');
+  lineas.push('', '¡Gracias por tu confianza!');
   if (portal) lineas.push(...portal.split('\n'));
   const enlace = await enlaceDocumentoAbono(abono.id);
-  if (enlace) lineas.push('', `📄 Tu comprobante: ${enlace}`);
+  if (enlace) lineas.push('', `Tu comprobante: ${enlace}`);
   lineas.push('', `— ${negocio}`);
   return lineas.join('\n');
 }
@@ -435,19 +435,19 @@ export async function notificarVenta(venta: FilaVenta): Promise<void> {
     const texto = [
       `*${negocio}* · Recibo de venta #${venta.id}`,
       '',
-      `Hola *${venta.cliente_nombre || 'cliente'}* 👋`,
+      `Hola *${venta.cliente_nombre || 'cliente'}*`,
       '',
-      `Tu venta por *${moneda(venta.total)}* quedó registrada ✅`,
+      `Tu venta por *${moneda(venta.total)}* quedó registrada`,
       venta.saldo_pendiente > 0
         ? `Saldo pendiente: *${moneda(venta.saldo_pendiente)}*`
-        : '🎉 ¡Pagada por completo!',
+        : '*¡Pagada por completo!*',
       '',
-      'Te enviamos tu recibo. ¡Gracias por tu confianza! 🙏',
+      'Te enviamos tu recibo. ¡Gracias por tu confianza!',
       ...(portal ? portal.split('\n') : []),
     ].join('\n');
     const baseApi = await apiUrl();
     const textoFinal = baseApi
-      ? texto + (await enlaceDocumentoVenta(venta.id).then((e) => (e ? `\n📄 Tu recibo: ${e}` : '')))
+      ? texto + (await enlaceDocumentoVenta(venta.id).then((e) => (e ? `\nTu recibo: ${e}` : '')))
       : texto;
     await enviarMensajeA(telefono, textoFinal);
     if (!baseApi) {
@@ -474,7 +474,7 @@ export async function notificarAdminPedido(
       .map((i) => `• ${i.producto_nombre} × ${i.cantidad} — ${moneda(i.precio_unitario * i.cantidad)}`)
       .join('\n');
     const texto = [
-      `🛒 *Nuevo pedido desde el portal*`,
+      `*Nuevo pedido desde el portal*`,
       '',
       `*${negocio}*`,
       `Cliente: *${clienteNombre}*`,
@@ -542,7 +542,7 @@ async function bloquePortal(telefono: string | null | undefined): Promise<string
     const credenciales = await asegurarCredencialesPortal(telefono);
     if (!credenciales) return '';
     const url = `${portalUrl.replace(/\/+$/, '').replace(/\/portal$/i, '')}/portal`;
-    return ['', '🌐 *Consulta tus cuentas en línea*:', `📲 ${url}`, `👤 Usuario: ${credenciales.usuario_portal}`, `🔑 Contraseña: ${credenciales.pass_plano_portal}`].join('\n');
+    return ['', '*Consulta tus cuentas en línea*:', `📲 ${url}`, `👤 Usuario: ${credenciales.usuario_portal}`, `🔑 Contraseña: ${credenciales.pass_plano_portal}`].join('\n');
   } catch (e) {
     console.error('[whatsapp] no pude armar el bloque del portal:', (e as Error).message);
     return '';
@@ -552,17 +552,23 @@ async function bloquePortal(telefono: string | null | undefined): Promise<string
 async function construirMensajePendiente(abono: FilaAbono): Promise<string> {
   const negocio = await nombreNegocio();
   const portal = await bloquePortal((abono as FilaAbono & { cliente_telefono?: string | null }).cliente_telefono);
-  return [
-    `*${negocio}* · Confirmacion de abono`,
+  const enlace = abono.venta_id
+    ? await enlaceDocumentoAbono(abono.id)
+    : null;
+  const lineas = [
+    `*${negocio}* · Confirmación de abono`,
     '',
-    `Hola *${abono.cliente_nombre || 'cliente'}* 👋`,
+    `Hola *${abono.cliente_nombre || 'cliente'}*`,
     '',
-    `Recibimos tu abono de *${moneda(abono.monto)}* ✅`,
+    `Recibimos tu abono de *${moneda(abono.monto)}*`,
     `Referencia: *${abono.venta_id ? 'venta #' + abono.venta_id : abono.destino ? 'viaje a ' + abono.destino : 'viaje'}*`,
     '',
-    '¡Gracias por tu confianza! 🙏',
-    ...(portal ? portal.split('\n') : []),
-  ].join('\n');
+    '¡Gracias por tu confianza!',
+  ];
+  if (portal) lineas.push(...portal.split('\n'));
+  if (enlace) lineas.push('', `Tu comprobante: ${enlace}`);
+  lineas.push('', `— ${negocio}`);
+  return lineas.join('\n');
 }
 
 export function reiniciarWhatsApp(): void {
