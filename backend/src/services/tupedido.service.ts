@@ -1,6 +1,6 @@
 import { pool } from '../db/pool';
 import { AppError } from '../utils/http';
-import { guardarValor, obtenerValor, tupedidoConfig, type EstadoVenta } from './sistema.service';
+import { guardarValor, obtenerValor, apiUrl, tupedidoConfig, type EstadoVenta } from './sistema.service';
 
 export type Disponibilidad = 'in_stock' | 'preorder' | 'out_of_stock';
 
@@ -54,6 +54,16 @@ export function disponibilidadDe(estadoVenta: string, activo: boolean): Disponib
     default:
       return activo ? 'in_stock' : 'out_of_stock';
   }
+}
+
+function normalizarImagen(imagen: string | null, base: string): string | null {
+  if (!imagen) return null;
+  const valor = imagen.trim();
+  if (!valor) return null;
+  if (/^https?:\/\//i.test(valor)) return valor;
+  if (valor.startsWith('//')) return `https:${valor}`;
+  if (valor.startsWith('/') && base) return `${base}${valor}`;
+  return valor;
 }
 
 async function pedirTuPedido<T>(metodo: string, ruta: string, cuerpo?: unknown): Promise<T> {
@@ -110,6 +120,7 @@ export async function publicarCatalogo(): Promise<{
   );
 
   const leadTime = Number(await obtenerValor('TUPEDIDO_DIAS_BAJO_PEDIDO')) || 5;
+  const baseApi = await apiUrl();
   const items: ItemCatalogo[] = [];
   const porProducto = new Map<number, ItemCatalogo>();
   let enExistencia = 0;
@@ -124,7 +135,7 @@ export async function publicarCatalogo(): Promise<{
       sku: String(fila.sku),
       nombre,
       precio: Number(fila.precio_publico),
-      imagen: fila.imagen ? String(fila.imagen) : null,
+      imagen: normalizarImagen(fila.imagen ? String(fila.imagen) : null, baseApi),
       availability_status: disponibilidad,
       lead_time_days: disponibilidad === 'preorder' ? leadTime : 0,
     };
