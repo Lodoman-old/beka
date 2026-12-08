@@ -56,14 +56,31 @@ export function disponibilidadDe(estadoVenta: string, activo: boolean): Disponib
   }
 }
 
+const CLOUDINARY_IMG_TRANSFORM = 'w_600,h_600,c_fill,g_auto,q_auto,f_auto';
+
+function estandarizarImagen(url: string): string {
+  if (!/res\.cloudinary\.com\//i.test(url)) return url;
+  const marcador = '/image/upload/';
+  const indice = url.indexOf(marcador);
+  if (indice === -1) return url;
+  const resto = url.slice(indice + marcador.length);
+  const primerSegmento = resto.split('/')[0] ?? '';
+  const yaTransformada =
+    /^[a-z]{1,4}_[^/]*/i.test(primerSegmento) || primerSegmento.includes(',');
+  if (yaTransformada) return url;
+  return `${url.slice(0, indice + marcador.length)}${CLOUDINARY_IMG_TRANSFORM}/${resto}`;
+}
+
 function normalizarImagen(imagen: string | null, base: string): string | null {
   if (!imagen) return null;
   const valor = imagen.trim();
   if (!valor) return null;
-  if (/^https?:\/\//i.test(valor)) return valor;
-  if (valor.startsWith('//')) return `https:${valor}`;
-  if (valor.startsWith('/') && base) return `${base}${valor}`;
-  return valor;
+  let absoluta: string;
+  if (/^https?:\/\//i.test(valor)) absoluta = valor;
+  else if (valor.startsWith('//')) absoluta = `https:${valor}`;
+  else if (valor.startsWith('/') && base) absoluta = `${base}${valor}`;
+  else absoluta = valor;
+  return estandarizarImagen(absoluta);
 }
 
 async function pedirTuPedido<T>(metodo: string, ruta: string, cuerpo?: unknown): Promise<T> {
