@@ -23,6 +23,7 @@ export interface Producto {
   margen_aplicado: number;
   imagen: string | null;
   activo: boolean;
+  estado_venta: 'AUTO' | 'EN_EXISTENCIA' | 'BAJO_PEDIDO' | 'AGOTADO' | 'OCULTO';
 }
 
 export interface DetalleVenta {

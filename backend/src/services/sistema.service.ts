@@ -140,6 +140,30 @@ export async function asegurarConfiguracionBase(): Promise<void> {
   if (apiUrl === null) {
     await guardarValor('API_URL', '');
   }
+  const tpEnabled = await obtenerValor('TUPEDIDO_ENABLED');
+  if (tpEnabled === null) {
+    await guardarValor('TUPEDIDO_ENABLED', '0');
+  }
+  const tpUrl = await obtenerValor('TUPEDIDO_URL');
+  if (tpUrl === null) {
+    await guardarValor('TUPEDIDO_URL', '');
+  }
+  const tpKey = await obtenerValor('TUPEDIDO_API_KEY');
+  if (tpKey === null) {
+    await guardarValor('TUPEDIDO_API_KEY', '');
+  }
+  const tpNegocio = await obtenerValor('TUPEDIDO_NEGOCIO_ID');
+  if (tpNegocio === null) {
+    await guardarValor('TUPEDIDO_NEGOCIO_ID', '');
+  }
+  const tpSecret = await obtenerValor('TUPEDIDO_WEBHOOK_SECRET');
+  if (tpSecret === null) {
+    await guardarValor('TUPEDIDO_WEBHOOK_SECRET', '');
+  }
+  const faltasNice = await obtenerValor('NICE_FALTAS_PARA_DESACTIVAR');
+  if (faltasNice === null) {
+    await guardarValor('NICE_FALTAS_PARA_DESACTIVAR', '2');
+  }
   console.log('[config] variables del sistema listas');
 }
 
@@ -173,6 +197,39 @@ export async function enlaceDocumento(token: string): Promise<string | null> {
   const base = await apiUrl();
   if (!base) return null;
   return `${base}/api/doc/${token}`;
+}
+
+export type EstadoVenta = 'AUTO' | 'EN_EXISTENCIA' | 'BAJO_PEDIDO' | 'AGOTADO' | 'OCULTO';
+
+export type ConfigTuPedido = {
+  habilitado: boolean;
+  url: string;
+  apiKey: string;
+  negocioId: string;
+  webhookSecret: string;
+};
+
+export async function tupedidoConfig(): Promise<ConfigTuPedido> {
+  const [hab, url, key, negocio, secret] = await Promise.all([
+    obtenerValor('TUPEDIDO_ENABLED'),
+    obtenerValor('TUPEDIDO_URL'),
+    obtenerValor('TUPEDIDO_API_KEY'),
+    obtenerValor('TUPEDIDO_NEGOCIO_ID'),
+    obtenerValor('TUPEDIDO_WEBHOOK_SECRET'),
+  ]);
+  return {
+    habilitado: ['1', 'true', 'si', 'sí', 'on'].includes((hab ?? '').trim().toLowerCase()),
+    url: (url ?? '').trim().replace(/\/+$/, ''),
+    apiKey: (key ?? '').trim(),
+    negocioId: (negocio ?? '').trim(),
+    webhookSecret: (secret ?? '').trim(),
+  };
+}
+
+export async function faltasNiceParaDesactivar(): Promise<number> {
+  const valor = await obtenerValor('NICE_FALTAS_PARA_DESACTIVAR');
+  const n = parseInt(valor ?? '', 10);
+  return Number.isFinite(n) && n > 0 ? n : 2;
 }
 
 export async function folioVenta(idVenta: number, fecha?: string | Date): Promise<string> {

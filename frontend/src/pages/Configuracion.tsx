@@ -77,6 +77,11 @@ export default function Configuracion() {
   const [historialCliente, setHistorialCliente] = useState('');
   const [prefijoFolio, setPrefijoFolio] = useState('');
   const [apiUrlCfg, setApiUrlCfg] = useState('');
+  const [tpUrl, setTpUrl] = useState('');
+  const [tpKey, setTpKey] = useState('');
+  const [tpNegocio, setTpNegocio] = useState('');
+  const [tpSecret, setTpSecret] = useState('');
+  const [tpResultado, setTpResultado] = useState<string | null>(null);
   const [passActual, setPassActual] = useState('');
   const [passNueva, setPassNueva] = useState('');
   const [claveCambiada, setClaveCambiada] = useState(false);
@@ -261,6 +266,46 @@ export default function Configuracion() {
       await api.put('/config', { clave: 'API_URL', valor: apiUrlCfg.trim().replace(/\/+$/, '') });
       await config.recargar();
       setApiUrlCfg('');
+    });
+  };
+
+  const guardarTuPedido = (e: FormEvent) => {
+    e.preventDefault();
+    void accion.ejecutar(async () => {
+      await api.put('/config', { clave: 'TUPEDIDO_URL', valor: tpUrl.trim().replace(/\/+$/, '') });
+      await api.put('/config', { clave: 'TUPEDIDO_API_KEY', valor: tpKey.trim() });
+      await api.put('/config', { clave: 'TUPEDIDO_NEGOCIO_ID', valor: tpNegocio.trim() });
+      await api.put('/config', { clave: 'TUPEDIDO_WEBHOOK_SECRET', valor: tpSecret.trim() });
+      await api.put('/config', { clave: 'TUPEDIDO_ENABLED', valor: '1' });
+      await config.recargar();
+      setTpResultado('Configuracion de TuPedido guardada.');
+    });
+  };
+
+  const publicarCatalogoTp = () => {
+    void accion.ejecutar(async () => {
+      const r = await api.post<{
+        publicados: number;
+        en_existencia: number;
+        bajo_pedido: number;
+        agotados: number;
+        mapeados: number;
+      }>('/tupedido/publicar-catalogo');
+      setTpResultado(
+        `Catalogo publicado: ${r.publicados} articulos (${r.en_existencia} en existencia, ${r.bajo_pedido} bajo pedido, ${r.agotados} agotados).`
+      );
+      await config.recargar();
+    });
+  };
+
+  const sincronizarPedidosTp = () => {
+    void accion.ejecutar(async () => {
+      const r = await api.post<{ revisados: number; nuevos: number; duplicados: number }>(
+        '/tupedido/sincronizar-pedidos'
+      );
+      setTpResultado(
+        `Pedidos revisados: ${r.revisados} · nuevos: ${r.nuevos} · duplicados: ${r.duplicados}.`
+      );
     });
   };
 
@@ -620,6 +665,65 @@ export default function Configuracion() {
             Guardar
           </button>
         </form>
+      </Card>
+
+      <Card className="p-5 mb-4">
+        <h2 className="font-semibold text-slate-800 mb-1 flex items-center gap-2">
+          <Server size={18} className="text-marca-600" /> Integracion con TuPedidoJR
+        </h2>
+        <p className="text-sm text-slate-500 mb-3">
+          Publica tu catalogo en TuPedidoJR y recibe sus pedidos. Estado:{' '}
+          <span className="font-bold text-slate-700">
+            {valorDe('TUPEDIDO_ENABLED') === '1' ? 'habilitada' : 'deshabilitada'}
+          </span>
+          .
+        </p>
+        <form onSubmit={guardarTuPedido} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Campo etiqueta="URL de TuPedidoJR">
+            <input
+              className={inputClase}
+              placeholder="https://tupedidojr.com"
+              value={tpUrl}
+              onChange={(e) => setTpUrl(e.target.value)}
+            />
+          </Campo>
+          <Campo etiqueta="API Key (X-Api-Key)">
+            <input
+              className={inputClase}
+              placeholder="token de integracion"
+              value={tpKey}
+              onChange={(e) => setTpKey(e.target.value)}
+            />
+          </Campo>
+          <Campo etiqueta="ID del negocio (restaurant_id)">
+            <input
+              className={inputClase}
+              placeholder="uuid del negocio BEKA en TuPedido"
+              value={tpNegocio}
+              onChange={(e) => setTpNegocio(e.target.value)}
+            />
+          </Campo>
+          <Campo etiqueta="Secreto del webhook">
+            <input
+              className={inputClase}
+              placeholder="secreto compartido"
+              value={tpSecret}
+              onChange={(e) => setTpSecret(e.target.value)}
+            />
+          </Campo>
+          <div className="sm:col-span-2 flex flex-wrap gap-2">
+            <button type="submit" className={botonSecundario}>
+              Guardar configuracion
+            </button>
+            <button type="button" onClick={publicarCatalogoTp} className={botonPrimario}>
+              Publicar catalogo
+            </button>
+            <button type="button" onClick={sincronizarPedidosTp} className={botonSecundario}>
+              Sincronizar pedidos
+            </button>
+          </div>
+        </form>
+        {tpResultado && <p className="text-sm font-semibold text-emerald-600 mt-3">{tpResultado}</p>}
       </Card>
 
       <Card className="p-5 mb-4">

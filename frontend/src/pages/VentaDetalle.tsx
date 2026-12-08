@@ -9,6 +9,7 @@ import {
   Minus,
   Tag,
   PackageX,
+  Truck,
 } from 'lucide-react';
 import { api, q, descargarComprobante } from '../api/client';
 import { Venta, Abono, DetalleVenta, Producto, ResultadoDevolucion } from '../api/types';
@@ -48,6 +49,7 @@ export default function VentaDetalle() {
   );
   const accion = useAccion();
   const [devolucionAbierta, setDevolucionAbierta] = useState(false);
+  const [envioAbierto, setEnvioAbierto] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
 
   const datos = venta.datos;
@@ -81,6 +83,23 @@ export default function VentaDetalle() {
       }
       venta.recargar();
       abonos.recargar();
+    });
+  };
+
+  const enviarConTuPedido = (datosEnvio: {
+    telefono: string;
+    direccion: string;
+    notas: string;
+  }) => {
+    void accion.ejecutar(async () => {
+      const r = await api.post<Record<string, unknown>>(`/tupedido/entregar/${ventaId}`, datosEnvio);
+      setEnvioAbierto(false);
+      const idEnvio = (r?.envio_id ?? r?.id ?? r?.shipment_id) as string | number | undefined;
+      avisar(
+        idEnvio
+          ? `Envio creado en TuPedidoJR (#${idEnvio}). Un repartidor recogera en BEKA.`
+          : 'Envio creado en TuPedidoJR. Un repartidor recogera en BEKA.'
+      );
     });
   };
 
@@ -207,7 +226,7 @@ export default function VentaDetalle() {
         </div>
       </Card>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Link to={`/abonos?venta=${datos.id}`} className={botonPrimario + ' w-full'}>
           <Wallet size={18} /> Registrar abono
         </Link>
@@ -229,7 +248,24 @@ export default function VentaDetalle() {
         >
           <Undo2 size={18} /> Devolución
         </button>
+        <button
+          onClick={() => setEnvioAbierto(true)}
+          disabled={!datos.detalles?.length}
+          className={botonSecundario + ' w-full disabled:opacity-50'}
+        >
+          <Truck size={18} /> Entregar con TuPedidoJR
+        </button>
       </div>
+
+      {envioAbierto && (
+        <ModalEnvio
+          ventaId={datos.id}
+          telefonoInicial={datos.cliente_telefono ?? ''}
+          ocupado={accion.ocupado}
+          onCerrar={() => setEnvioAbierto(false)}
+          onEnviar={enviarConTuPedido}
+        />
+      )}
 
       {devolucionAbierta && (
         <ModalDevolucion
@@ -520,6 +556,82 @@ function ModalDevolucion({
           className={botonPrimario}
         >
           <Undo2 size={16} /> {ocupado ? 'Registrando…' : 'Registrar devolución'}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function ModalEnvio({
+  ventaId,
+  telefonoInicial,
+  ocupado,
+  onCerrar,
+  onEnviar,
+}: {
+  ventaId: number;
+  telefonoInicial: string;
+  ocupado: boolean;
+  onCerrar: () => void;
+  onEnviar: (datos: { telefono: string; direccion: string; notas: string }) => void;
+}) {
+  const [telefono, setTelefono] = useState(telefonoInicial);
+  const [direccion, setDireccion] = useState('');
+  const [notas, setNotas] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const confirmar = () => {
+    if (!direccion.trim()) {
+      setError('Captura la direccion de entrega');
+      return;
+    }
+    setError(null);
+    onEnviar({ telefono: telefono.trim(), direccion: direccion.trim(), notas: notas.trim() });
+  };
+
+  return (
+    <Modal abierto onCerrar={onCerrar} titulo={`Entrega con TuPedidoJR · venta #${ventaId}`}>
+      <p className="text-sm text-slate-500 mb-4">
+        Se creara un envio en TuPedidoJR. El repartidor recoge en BEKA y cobra{' '}
+        <b>solo el envio</b>; el producto ya lo cobra BEKA.
+      </p>
+      <div className="flex flex-col gap-3">
+        <Campo etiqueta="Telefono del cliente">
+          <input
+            className={inputClase}
+            value={telefono}
+            onChange={(e) => setTelefono(e.target.value)}
+            placeholder="Ej. 6441234567"
+          />
+        </Campo>
+        <Campo etiqueta="Direccion de entrega">
+          <input
+            className={inputClase}
+            value={direccion}
+            onChange={(e) => setDireccion(e.target.value)}
+            placeholder="Calle, numero, colonia"
+          />
+        </Campo>
+        <Campo etiqueta="Notas (opcional)">
+          <input
+            className={inputClase}
+            value={notas}
+            onChange={(e) => setNotas(e.target.value)}
+            placeholder="Referencias para el repartidor"
+          />
+        </Campo>
+      </div>
+      {error && (
+        <div className="mt-3">
+          <Alerta tipo="error" mensaje={error} />
+        </div>
+      )}
+      <div className="flex gap-3 justify-end mt-4">
+        <button type="button" onClick={onCerrar} className={botonSecundario}>
+          Cancelar
+        </button>
+        <button type="button" onClick={confirmar} disabled={ocupado} className={botonPrimario}>
+          <Truck size={16} /> {ocupado ? 'Creando envio…' : 'Crear envio'}
         </button>
       </div>
     </Modal>

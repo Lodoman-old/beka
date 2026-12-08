@@ -83,6 +83,21 @@ export default function Catalogo() {
     [busqueda],
   );
 
+  const cambiarEstado = async (producto: Producto, estado: string) => {
+    try {
+      const actualizado = await api.patch<Producto>(`/catalogo/${producto.id}/estado-venta`, {
+        estado_venta: estado,
+      });
+      setProductos((prev) =>
+        prev.map((p) =>
+          p.id === producto.id ? { ...p, estado_venta: actualizado.estado_venta } : p
+        )
+      );
+    } catch (e) {
+      setErrorPag(e instanceof Error ? e.message : 'No se pudo cambiar la disponibilidad');
+    }
+  };
+
   useEffect(() => {
     void cargar(true);
   }, [cargar]);
@@ -301,6 +316,21 @@ export default function Catalogo() {
                     {moneda(p.precio_costo)}
                   </span>
                 </div>
+                <select
+                  className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600"
+                  value={p.estado_venta ?? 'AUTO'}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => {
+                    e.stopPropagation();
+                    void cambiarEstado(p, e.target.value);
+                  }}
+                >
+                  <option value="AUTO">Auto (NICE)</option>
+                  <option value="EN_EXISTENCIA">En existencia</option>
+                  <option value="BAJO_PEDIDO">Bajo pedido</option>
+                  <option value="AGOTADO">Agotado</option>
+                  <option value="OCULTO">Oculto</option>
+                </select>
               </Card>
             ))}
           </div>

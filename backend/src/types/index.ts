@@ -24,6 +24,9 @@ export interface FilaProducto {
   margen_aplicado: number;
   imagen: string | null;
   activo: boolean;
+  estado_venta: 'AUTO' | 'EN_EXISTENCIA' | 'BAJO_PEDIDO' | 'AGOTADO' | 'OCULTO';
+  faltante_desde: Date | null;
+  faltas_consecutivas: number;
   created_at: Date;
   updated_at: Date;
 }

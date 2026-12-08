@@ -21,6 +21,7 @@ import comprobantePublicoRouter from './routes/comprobante-publico.routes';
 import authRouter from './routes/auth.routes';
 import portalRouter from './routes/portal.routes';
 import pedidosRouter from './routes/pedidos.routes';
+import tupedidoRouter, { manejarWebhookTuPedido } from './routes/tupedido.routes';
 import { necesitaAuth, necesitaRol, ROL_ADMIN } from './services/auth.service';
 import { envolver } from './utils/http';
 import { rutaArchivoImagen } from './services/imagenes.service';
@@ -52,6 +53,7 @@ export function crearApp(): Application {
   api.use('/auth', authRouter);
   api.use('/portal', portalRouter);
   api.use('/doc', comprobantePublicoRouter);
+  api.post('/tupedido/webhook', envolver(manejarWebhookTuPedido));
   api.get('/config/whatsapp-qr', envolver(manejarQrWhatsApp));
   api.get('/config/logo', envolver(manejarLogoGet));
   api.get('/config/logo-url', envolver(manejarLogoUrl));
@@ -73,6 +75,7 @@ export function crearApp(): Application {
   api.use('/estado-cuenta', estadoCuentaRouter);
   api.use('/ventas', ventasRouter);
   api.use('/pedidos', pedidosRouter);
+  api.use('/tupedido', tupedidoRouter);
   api.use('/viajes', viajesRouter);
   api.use('/abonos', abonosRouter);
   api.use('/catalogo', catalogoRouter);

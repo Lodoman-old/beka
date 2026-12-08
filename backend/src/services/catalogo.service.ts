@@ -1,7 +1,7 @@
 import { pool } from '../db/pool';
 import { AppError } from '../utils/http';
 import { FilaProducto } from '../types';
-import { calcularPrecioPublico, guardarValor, margenActual } from './sistema.service';
+import { calcularPrecioPublico, faltasNiceParaDesactivar, guardarValor, margenActual } from './sistema.service';
 
 export interface ProductoNice {
   sku: string;
@@ -20,6 +20,8 @@ export interface ResumenSincronizacion {
   cambios: number;
   sin_cambios: number;
   desactivados: number;
+  omitido_por_seguridad?: boolean;
+  faltantes_en_gracia?: number;
 }
 
 export interface ProgresoUpsert {
@@ -153,13 +155,53 @@ export async function upsertMasivo(
   }
 
   if (skus.length) {
-    const { rowCount } = await pool.query(
-      `UPDATE catalogo_productos
-          SET activo = FALSE, updated_at = now()
-        WHERE origen = 'NICE' AND activo AND NOT (sku = ANY($1))`,
-      [skus]
+    const { rows: previas } = await pool.query(
+      `SELECT count(*)::int AS n FROM catalogo_productos WHERE origen = 'NICE' AND activo`
     );
-    resumen.desactivados = rowCount ?? 0;
+    const previosActivos = (previas[0]?.n as number | undefined) ?? 0;
+    const umbralSeguridad = previosActivos > 0 ? Math.floor(previosActivos * 0.6) : 0;
+
+    if (previosActivos > 0 && skus.length < umbralSeguridad) {
+      // Un scrape parcial (sesion expirada, HTML cambiado) no debe desactivar el catalogo.
+      resumen.omitido_por_seguridad = true;
+      resumen.desactivados = 0;
+      console.warn(
+        `[catalogo] desactivacion OMITIDA por seguridad: el scrape trajo ${skus.length} de ${previosActivos} activos`
+      );
+    } else {
+      const faltasParaDesactivar = await faltasNiceParaDesactivar();
+
+      // Cuenta faltazos consecutivos de los que no vinieron en este scrape.
+      const { rowCount: marcados } = await pool.query(
+        `UPDATE catalogo_productos
+            SET faltas_consecutivas = faltas_consecutivas + 1,
+                faltante_desde = COALESCE(faltante_desde, now()),
+                updated_at = now()
+          WHERE origen = 'NICE' AND activo AND NOT (sku = ANY($1))`,
+        [skus]
+      );
+      resumen.faltantes_en_gracia = Math.max(0, (marcados ?? 0));
+
+      // Los que si vinieron reinician su contador.
+      await pool.query(
+        `UPDATE catalogo_productos
+            SET faltas_consecutivas = 0, faltante_desde = NULL
+          WHERE origen = 'NICE' AND sku = ANY($1)
+            AND (faltas_consecutivas <> 0 OR faltante_desde IS NOT NULL)`,
+        [skus]
+      );
+
+      // Solo se desactivan cuando superan el periodo de gracia.
+      const { rowCount } = await pool.query(
+        `UPDATE catalogo_productos
+            SET activo = FALSE, updated_at = now()
+          WHERE origen = 'NICE' AND activo
+            AND faltas_consecutivas >= $2
+            AND NOT (sku = ANY($1))`,
+        [skus, faltasParaDesactivar]
+      );
+      resumen.desactivados = rowCount ?? 0;
+    }
   }
 
   resumen.nuevos = conteos.nuevos;
@@ -295,4 +337,21 @@ export async function eliminarProducto(id: number): Promise<void> {
   const existe = await obtenerProducto(id);
   if (!existe) throw new AppError(404, 'Producto no encontrado');
   await pool.query('UPDATE catalogo_productos SET activo = FALSE, updated_at = now() WHERE id = $1', [id]);
+}
+
+const ESTADOS_VENTA = ['AUTO', 'EN_EXISTENCIA', 'BAJO_PEDIDO', 'AGOTADO', 'OCULTO'] as const;
+
+export async function cambiarEstadoVenta(id: number, estado: string): Promise<FilaProducto> {
+  const limpio = String(estado ?? '').trim().toUpperCase();
+  if (!ESTADOS_VENTA.includes(limpio as (typeof ESTADOS_VENTA)[number])) {
+    throw new AppError(400, 'Estado de venta invalido');
+  }
+  const { rows } = await pool.query(
+    `UPDATE catalogo_productos
+        SET estado_venta = $1, updated_at = now()
+      WHERE id = $2 RETURNING *`,
+    [limpio, id]
+  );
+  if (!rows.length) throw new AppError(404, 'Producto no encontrado');
+  return rows[0] as FilaProducto;
 }

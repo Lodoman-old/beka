@@ -43,7 +43,7 @@ export function haySesionAdmin(): boolean {
 }
 
 interface Peticion {
-  metodo: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
   cuerpo?: unknown;
   token?: string | null;
@@ -86,6 +86,7 @@ export const api = {
   get: <T>(path: string) => autenticada<T>({ metodo: 'GET', path }),
   post: <T>(path: string, cuerpo?: unknown) => autenticada<T>({ metodo: 'POST', path, cuerpo }),
   put: <T>(path: string, cuerpo?: unknown) => autenticada<T>({ metodo: 'PUT', path, cuerpo }),
+  patch: <T>(path: string, cuerpo?: unknown) => autenticada<T>({ metodo: 'PATCH', path, cuerpo }),
   del: <T>(path: string) => autenticada<T>({ metodo: 'DELETE', path }),
   publica: {
     post: <T>(path: string, cuerpo?: unknown) => peticion<T>({ metodo: 'POST', path, cuerpo }),

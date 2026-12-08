@@ -94,6 +94,17 @@ router.delete(
   })
 );
 
+router.patch(
+  '/:id/estado-venta',
+  envolver(async (req, res) => {
+    const producto = await catalogo.cambiarEstadoVenta(
+      Number(req.params.id),
+      stringObligatorio(req.body?.estado_venta, 'estado_venta')
+    );
+    res.json(producto);
+  })
+);
+
 router.post(
   '/recalcular-precios',
   envolver(async (req, res) => {
