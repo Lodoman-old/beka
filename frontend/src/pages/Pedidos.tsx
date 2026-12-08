@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Minus, Search, Trash2, CheckCheck, ShoppingCart, PackageCheck, Tag } from 'lucide-react';
+import { Plus, Minus, Search, Trash2, CheckCheck, ShoppingCart, PackageCheck, Tag, RefreshCw } from 'lucide-react';
 import { api, q } from '../api/client';
 import { Pedido, PedidoDetalle, ItemPedidos, Producto, Cliente } from '../api/types';
 import { useApi, useAccion } from '../hooks/useApi';
@@ -58,6 +58,7 @@ export default function Pedidos() {
   const [nuevoAbierto, setNuevoAbierto] = useState(false);
   const [seleccion, setSeleccion] = useState<Pedido | null>(null);
   const [convirtiendo, setConvirtiendo] = useState(false);
+  const [syncMsg, setSyncMsg] = useState<string | null>(null);
 
   const listado = useApi<ItemPedidos>(() => api.get(`/pedidos${q({ limite: '60' })}`), []);
   const accion = useAccion();
@@ -107,19 +108,43 @@ export default function Pedidos() {
     });
   };
 
+  const sincronizarTuPedido = () => {
+    setSyncMsg(null);
+    void accion.ejecutar(async () => {
+      const r = await api.post<{ revisados: number; nuevos: number; duplicados: number }>(
+        '/tupedido/sincronizar-pedidos'
+      );
+      await listado.recargar();
+      setSyncMsg(
+        `TuPedidoJR: ${r.revisados} revisados · ${r.nuevos} nuevos · ${r.duplicados} duplicados.`
+      );
+      setTimeout(() => setSyncMsg(null), 8000);
+    });
+  };
+
   return (
     <div>
       <EncabezadoPagina
         titulo="Pedidos"
         subtitulo={`${listado.datos?.total ?? 0} registrados`}
         accion={
-          <button onClick={() => setNuevoAbierto(true)} className={botonPrimario}>
-            <Plus size={18} /> Nuevo pedido
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={sincronizarTuPedido}
+              disabled={accion.ocupado}
+              className={botonSecundario + ' disabled:opacity-50'}
+            >
+              <RefreshCw size={18} /> Sincronizar TuPedidoJR
+            </button>
+            <button onClick={() => setNuevoAbierto(true)} className={botonPrimario}>
+              <Plus size={18} /> Nuevo pedido
+            </button>
+          </div>
         }
       />
 
       {accion.error && <div className="mb-4"><Alerta tipo="error" mensaje={accion.error} /></div>}
+      {syncMsg && <div className="mb-4"><Alerta tipo="exito" mensaje={syncMsg} /></div>}
 
       {listado.cargando ? (
         <Cargando />

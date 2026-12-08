@@ -51,6 +51,7 @@ export default function Catalogo() {
   const [cargando, setCargando] = useState(true);
   const [cargandoMas, setCargandoMas] = useState(false);
   const [errorPag, setErrorPag] = useState<string | null>(null);
+  const [publicando, setPublicando] = useState(false);
   const offsetRef = useRef(0);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const PAGE_SIZE = 60;
@@ -167,13 +168,41 @@ export default function Catalogo() {
     if (ok) setTarjeta({ tipo: 'exito', msg: 'Producto agregado al catalogo' });
   };
 
+  const publicarEnTuPedido = async () => {
+    setPublicando(true);
+    setTarjeta(null);
+    try {
+      const r = await api.post<{
+        publicados: number;
+        en_existencia: number;
+        bajo_pedido: number;
+        agotados: number;
+      }>('/tupedido/publicar-catalogo');
+      setTarjeta({
+        tipo: 'exito',
+        msg: `Catálogo publicado en TuPedidoJR: ${r.publicados} artículos (${r.en_existencia} en existencia, ${r.bajo_pedido} bajo pedido, ${r.agotados} agotados).`,
+      });
+    } catch (e) {
+      setTarjeta({ tipo: 'error', msg: msjError(e) });
+    } finally {
+      setPublicando(false);
+    }
+  };
+
   return (
     <div className="max-w-4xl">
       <EncabezadoPagina
         titulo="Catálogo de productos"
         subtitulo={`${total} productos sincronizados de NICE`}
         accion={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => void publicarEnTuPedido()}
+              disabled={publicando}
+              className={botonSecundario + ' disabled:opacity-50'}
+            >
+              <RefreshCw size={18} /> {publicando ? 'Publicando…' : 'Publicar en TuPedidoJR'}
+            </button>
             <button onClick={() => setNuevo(true)} className={botonSecundario}>
               <Plus size={18} /> Nuevo producto
             </button>
